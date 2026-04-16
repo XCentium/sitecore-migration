@@ -31,6 +31,7 @@ Notes:
 - `build-index` requires an explicit `--output` path.
 - `generate-instructions --index` hydrates lookups from a protobuf cache instead of scanning YAML first.
 - The write side remains NDJSON.
+- Item traversal is parent-first for `RootAndDescendants()` and `DescendantsOnly()`, so parent items are emitted before children. Sibling order is not guaranteed.
 - `.module.json` files are ignored.
 
 ## Preparing a source set

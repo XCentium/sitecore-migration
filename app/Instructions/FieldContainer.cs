@@ -1,13 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.Remoting.Messaging;
 using System.Text.Json.Serialization;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
     public sealed class FieldContainer
     {
+        public const string ResetValue = "[[Reset]]";
+
         // Null until first use → omitted from JSON when null
         [JsonPropertyName("Shared")]
         public Dictionary<string, string> Shared { get; set; }
@@ -17,6 +18,35 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         [JsonPropertyName("Versioned")]
         public Dictionary<string, Dictionary<int, Dictionary<string, string>>> Versioned { get; set; }
+
+        public FieldContainerProjectionBuilder Project()
+        {
+            return new FieldContainerProjectionBuilder(this);
+        }
+
+        public FieldContainer Clone()
+        {
+            return new FieldContainer
+            {
+                Shared = Shared is null
+                    ? null
+                    : new Dictionary<string, string>(Shared, StringComparer.OrdinalIgnoreCase),
+                Unversioned = Unversioned is null
+                    ? null
+                    : Unversioned.ToDictionary(
+                        lang => lang.Key,
+                        lang => new Dictionary<string, string>(lang.Value, StringComparer.OrdinalIgnoreCase),
+                        StringComparer.OrdinalIgnoreCase),
+                Versioned = Versioned is null
+                    ? null
+                    : Versioned.ToDictionary(
+                        lang => lang.Key,
+                        lang => lang.Value.ToDictionary(
+                            version => version.Key,
+                            version => new Dictionary<string, string>(version.Value, StringComparer.OrdinalIgnoreCase)),
+                        StringComparer.Ordinal)
+            };
+        }
 
         // ---- add/set helpers (allocate lazily) ----
         public FieldContainer SetShared(string field, string value)
@@ -98,11 +128,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         public FieldContainer ResetRenderings()
         {
-            SetShared("__Renderings", "[[Reset]]");
+            SetShared("__Renderings", ResetValue);
 
             foreach (var lang in Versioned)
                 foreach (var ver in lang.Value)
-                    SetVersioned(lang.Key, ver.Key, "__Final Renderings", "[[Reset]]");
+                    SetVersioned(lang.Key, ver.Key, "__Final Renderings", ResetValue);
 
             return this;
         }
@@ -162,6 +192,32 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         public FieldContainer OnlyLatest()
         {
+            if (Versioned is null)
+                return this;
+
+            foreach (var lang in Versioned.Keys.ToList())
+            {
+                var versions = Versioned[lang];
+                if (versions is null || versions.Count == 0)
+                {
+                    Versioned.Remove(lang);
+                    continue;
+                }
+
+                var latestVersion = versions.Keys.Max();
+                if (!versions.TryGetValue(latestVersion, out var latest) || latest is null || latest.Count == 0)
+                {
+                    Versioned.Remove(lang);
+                    continue;
+                }
+
+                Versioned[lang] = new Dictionary<int, Dictionary<string, string>>
+                {
+                    [latestVersion] = latest
+                };
+            }
+
+            Prune();
             return this;
         }
 

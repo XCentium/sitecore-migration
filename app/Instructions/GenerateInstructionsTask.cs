@@ -1159,6 +1159,24 @@ namespace Nevnet.Sitecore.Migration.Instructions
         }
 
         #endif
+        private static IEnumerable<IInstruction> UpdateFields(SourceItem item, FieldContainer fields = null, string itemId = null)
+        {
+            yield return new UpdateFieldsInstruction()
+            {
+                ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                Fields = fields ?? item.GetFields()
+            };
+        }
+
+        private static IEnumerable<IInstruction> UpdateFields(SourceItem item, Func<FieldContainer> fields, string itemId = null)
+        {
+            yield return new UpdateFieldsInstruction()
+            {
+                ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                Fields = fields?.Invoke() ?? item.GetFields()
+            };
+        }
+
         private static IEnumerable<IInstruction> CreateItem(SourceItem item, string itemId = null, string name = null, string parentId = null, string templateId = null)
         {
             Guid parsedTemplateId;

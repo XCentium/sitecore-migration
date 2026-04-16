@@ -22,6 +22,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Added a protobuf-based persisted lookup cache and a `build-index` command.
 - Scoped the field cache to the active `.Path()` execution.
 - Trimmed the parser's biggest allocation hotspots by switching to streaming reads and cheaper string handling.
+- Kept traversal parent-first so parents are emitted before children during descendant walks.
 - Removed obsolete Sitecore-era config, App_Data, lib, GraphQL, and legacy task dependencies from the active build.
 - Converted the solution/project to an SDK-style, NuGet.org-based workflow.
 - Renamed the executable to `Migrate.exe`.
@@ -50,7 +51,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 
 ## Test Cases
 - Index a YAML source set and resolve items by ID and path.
-- Enumerate root, children, and descendants scopes.
+- Enumerate root, children, and descendants scopes, with parent-first traversal for descendants.
 - Parse shared, unversioned, and versioned field blocks from YAML.
 - Run a small fluent slice against the YAML repository and verify the emitted instruction shape.
 - Run the command-line host with valid commands, invalid commands, and help flags.
