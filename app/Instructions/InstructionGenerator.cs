@@ -18,18 +18,36 @@ namespace Nevnet.Sitecore.Migration.Instructions
     {
         IWhenStage When(Func<SourceItem, bool> predicate);
         IWhenStage When(Func<SourceItem, RootContext, bool> predicate);
+        IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null);
+        IThenStage UpdateFields(FieldContainer fields = null, string itemId = null);
+        IThenStage RenameItem(string newName, string itemId = null);
+        IThenStage MoveItem(string parentId, string itemId = null);
+        IThenStage ChangeTemplate(string templateId, string itemId = null);
+        IThenStage ResetVersions(string itemId = null);
         IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<SourceItem, RootContext, IEnumerable<IInstruction>> action);
     }
 
     public interface IWhenStage
     {
+        IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null);
+        IThenStage UpdateFields(FieldContainer fields = null, string itemId = null);
+        IThenStage RenameItem(string newName, string itemId = null);
+        IThenStage MoveItem(string parentId, string itemId = null);
+        IThenStage ChangeTemplate(string templateId, string itemId = null);
+        IThenStage ResetVersions(string itemId = null);
         IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<SourceItem, RootContext, IEnumerable<IInstruction>> action);
     }
 
     public interface IThenStage
     {
+        IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null);
+        IThenStage UpdateFields(FieldContainer fields = null, string itemId = null);
+        IThenStage RenameItem(string newName, string itemId = null);
+        IThenStage MoveItem(string parentId, string itemId = null);
+        IThenStage ChangeTemplate(string templateId, string itemId = null);
+        IThenStage ResetVersions(string itemId = null);
         IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<SourceItem, RootContext, IEnumerable<IInstruction>> action);
         IWhenStage When(Func<SourceItem, bool> predicate);
@@ -258,6 +276,70 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return this;
             }
 
+            public IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null)
+            {
+                return AddInstruction((item, ctx) => new CreateItemInstruction
+                {
+                    ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                    Name = name ?? item.Name,
+                    Parent = parentId ?? item.ParentId.ToString("B").ToUpperInvariant(),
+                    TemplateId = ParseTemplateId(templateId, item)
+                });
+            }
+
+            public IThenStage UpdateFields(FieldContainer fields = null, string itemId = null)
+            {
+                return AddInstruction((item, ctx) => new UpdateFieldsInstruction
+                {
+                    ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                    Fields = fields ?? item.GetFields()
+                });
+            }
+
+            public IThenStage RenameItem(string newName, string itemId = null)
+            {
+                if (string.IsNullOrWhiteSpace(newName))
+                    throw new ArgumentException("A new item name is required.", nameof(newName));
+
+                return AddInstruction((item, ctx) => new RenameItemInstruction
+                {
+                    ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                    Name = newName
+                });
+            }
+
+            public IThenStage MoveItem(string parentId, string itemId = null)
+            {
+                if (string.IsNullOrWhiteSpace(parentId))
+                    throw new ArgumentException("A target parent ID is required.", nameof(parentId));
+
+                return AddInstruction((item, ctx) => new MoveItemInstruction
+                {
+                    ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                    Parent = parentId
+                });
+            }
+
+            public IThenStage ChangeTemplate(string templateId, string itemId = null)
+            {
+                if (string.IsNullOrWhiteSpace(templateId))
+                    throw new ArgumentException("A target template ID is required.", nameof(templateId));
+
+                return AddInstruction((item, ctx) => new ChangeTemplateInstruction
+                {
+                    ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                    TemplateId = ParseTemplateId(templateId, item)
+                });
+            }
+
+            public IThenStage ResetVersions(string itemId = null)
+            {
+                return AddInstruction((item, ctx) => new ResetVersionsInstruction
+                {
+                    ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant()
+                });
+            }
+
             public IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action)
             {
                 if (action == null)
@@ -278,6 +360,26 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return this;
             }
 
+            IThenStage IAfterScope.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
+            IThenStage IAfterScope.UpdateFields(FieldContainer fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IAfterScope.RenameItem(string newName, string itemId) => RenameItem(newName, itemId);
+            IThenStage IAfterScope.MoveItem(string parentId, string itemId) => MoveItem(parentId, itemId);
+            IThenStage IAfterScope.ChangeTemplate(string templateId, string itemId) => ChangeTemplate(templateId, itemId);
+            IThenStage IAfterScope.ResetVersions(string itemId) => ResetVersions(itemId);
+
+            IThenStage IWhenStage.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
+            IThenStage IWhenStage.UpdateFields(FieldContainer fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IWhenStage.RenameItem(string newName, string itemId) => RenameItem(newName, itemId);
+            IThenStage IWhenStage.MoveItem(string parentId, string itemId) => MoveItem(parentId, itemId);
+            IThenStage IWhenStage.ChangeTemplate(string templateId, string itemId) => ChangeTemplate(templateId, itemId);
+            IThenStage IWhenStage.ResetVersions(string itemId) => ResetVersions(itemId);
+
+            IThenStage IThenStage.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
+            IThenStage IThenStage.UpdateFields(FieldContainer fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IThenStage.RenameItem(string newName, string itemId) => RenameItem(newName, itemId);
+            IThenStage IThenStage.MoveItem(string parentId, string itemId) => MoveItem(parentId, itemId);
+            IThenStage IThenStage.ChangeTemplate(string templateId, string itemId) => ChangeTemplate(templateId, itemId);
+            IThenStage IThenStage.ResetVersions(string itemId) => ResetVersions(itemId);
             IWhenStage IThenStage.When(Func<SourceItem, bool> predicate) => When(predicate);
             IWhenStage IThenStage.When(Func<SourceItem, RootContext, bool> predicate) => When(predicate);
 
@@ -303,6 +405,29 @@ namespace Nevnet.Sitecore.Migration.Instructions
                     throw new InvalidOperationException("Dangling When(...) with no Then(...). Add at least one Then(...) before Execute().");
 
                 return owner.ExecuteInternal();
+            }
+
+            private IThenStage AddInstruction(Func<SourceItem, RootContext, IInstruction> factory)
+            {
+                if (factory == null)
+                    throw new ArgumentNullException(nameof(factory));
+
+                spec.Rules.Add(new Rule(predicate, (item, ctx) =>
+                {
+                    var instruction = factory(item, ctx);
+                    return instruction == null ? Enumerable.Empty<IInstruction>() : new[] { instruction };
+                }));
+
+                whenSet = false;
+                return this;
+            }
+
+            private static Guid ParseTemplateId(string templateId, SourceItem item)
+            {
+                if (Guid.TryParse(templateId, out var parsed))
+                    return parsed;
+
+                return item.TemplateId;
             }
         }
     }

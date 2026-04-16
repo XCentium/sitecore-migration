@@ -38,7 +38,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 .Path("/sitecore/templates/Project/mgic")
                 .RootAndDescendants()
                 .When(i => i.Name.StartsWith("T"))
-                .Then(i => CreateItem(i))
+                .CreateItem()
 
                 //// Announcements
                 //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()
