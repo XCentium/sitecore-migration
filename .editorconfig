@@ -1,0 +1,6 @@
+root = true
+
+[*.{cs,md,config,sln,props,targets,json,ps1}]
+charset = utf-8
+end_of_line = crlf
+insert_final_newline = true

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net481</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Nevnet.Sitecore.Migration.Yaml</RootNamespace>
+    <AssemblyName>Nevnet.Sitecore.Migration.Yaml</AssemblyName>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Deterministic>true</Deterministic>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Remove="Notes\**" />
+    <EmbeddedResource Remove="obj\**" />
+    <EmbeddedResource Remove="Powershell\**" />
+    <None Remove="Notes\**" />
+    <None Remove="obj\**" />
+    <None Remove="Powershell\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="protobuf-net" Version="3.2.56" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Nevnet.Sitecore.Migration.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Source\SourceIndexState.cs" />
+    <Compile Include="Source\YamlSourceRepositoryFactory.cs" />
+    <Compile Include="Source\YamlSourceParser.cs" />
+    <Compile Include="Source\YamlSourceRepository.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+</Project>

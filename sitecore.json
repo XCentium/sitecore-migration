@@ -1,0 +1,37 @@
+{
+  "$schema": "./.sitecore/schemas/RootConfigurationFile.schema.json",
+  "modules": [
+    "./items/*.module.json"
+  ],
+  "plugins": [
+    "Sitecore.DevEx.Extensibility.Serialization@6.0.23",
+    "Sitecore.DevEx.Extensibility.Publishing@6.0.23",
+    "Sitecore.DevEx.Extensibility.Indexing@6.0.23",
+    "Sitecore.DevEx.Extensibility.ResourcePackage@6.0.23",
+    "Sitecore.DevEx.Extensibility.Database@6.0.23"
+  ],
+  "serialization": {
+    "defaultMaxRelativeItemPathLength": 100,
+    "defaultModuleRelativeSerializationPath": ".",
+    "removeOrphansForRoles": true,
+    "removeOrphansForUsers": true,
+    "continueOnItemFailure": false,
+    "excludedFields": [
+      {
+        "fieldId": "40e50ed9-ba07-4702-992e-a912738d32dc",
+        "description": "Blob (Unversioned)"
+      },
+      {
+        "fieldId": "dbbe7d99-1388-4357-bb34-ad71edf18ed3",
+        "description": "Blob (Versioned)"
+      }
+    ],
+    "progressiveMetadataPull": false
+  },
+  "settings": {
+    "telemetryEnabled": true,
+    "cacheAuthenticationToken": true,
+    "versionComparisonEnabled": true,
+    "apiClientTimeoutInMinutes": 5
+  }
+}
