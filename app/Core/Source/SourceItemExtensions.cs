@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Source
@@ -18,12 +20,12 @@ namespace Nevnet.Sitecore.Migration.Source
             "__Icon", "__Help"
         };
 
-        public static FieldContainer GetFields(this SourceItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false)
+        public static async Task<FieldContainer> GetFieldsAsync(this SourceItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false, CancellationToken cancellationToken = default)
         {
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
 
-            var raw = item.Fields;
+            var raw = await item.GetFieldsAsync(cancellationToken).ConfigureAwait(false);
             var result = new FieldContainer();
 
             bool Include(string fieldName, string value)
@@ -79,12 +81,12 @@ namespace Nevnet.Sitecore.Migration.Source
             return result.Prune();
         }
 
-        public static string GetFieldValue(this SourceItem item, string fieldName, int? version = null, string language = null)
+        public static async Task<string> GetFieldValueAsync(this SourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
 
-            var fields = item.Fields;
+            var fields = await item.GetFieldsAsync(cancellationToken).ConfigureAwait(false);
 
             if (fields.TryGetShared(fieldName, out var sharedValue))
                 return sharedValue;
@@ -117,12 +119,13 @@ namespace Nevnet.Sitecore.Migration.Source
             return null;
         }
 
-        public static IEnumerable<Guid> GetReferenceIds(this SourceItem item, string fieldName, int? version = null, string language = null)
+        public static async Task<IReadOnlyList<Guid>> GetReferenceIdsAsync(this SourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
-            var value = item.GetFieldValue(fieldName, version, language);
+            var value = await item.GetFieldValueAsync(fieldName, version, language, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(value))
-                yield break;
+                return Array.Empty<Guid>();
 
+            var ids = new List<Guid>();
             foreach (var token in value
                 .Split(new[] { '|', '\r', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(x => x.Trim())
@@ -130,14 +133,16 @@ namespace Nevnet.Sitecore.Migration.Source
             {
                 var normalized = token.Trim('{', '}', '"', '\'');
                 if (Guid.TryParse(normalized, out var id))
-                    yield return id;
+                    ids.Add(id);
             }
+
+            return ids;
         }
 
-        public static SourceItem GetReference(this SourceItem item, string fieldName, int? version = null, string language = null)
+        public static async Task<SourceItem> GetReferenceAsync(this SourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
-            var referenceId = item.GetReferenceIds(fieldName, version, language).FirstOrDefault();
-            return referenceId == Guid.Empty ? null : item.Repository.GetById(referenceId, item.Context);
+            var referenceId = (await item.GetReferenceIdsAsync(fieldName, version, language, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+            return referenceId == Guid.Empty ? null : await item.Repository.GetByIdAsync(referenceId, item.Context, cancellationToken).ConfigureAwait(false);
         }
 
         public static string RenameField(string fieldName, IDictionary<string, string> fieldMap)

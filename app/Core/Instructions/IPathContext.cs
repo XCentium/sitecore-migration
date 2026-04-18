@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Source;
 
 namespace Nevnet.Sitecore.Migration.Instructions
@@ -14,9 +16,10 @@ namespace Nevnet.Sitecore.Migration.Instructions
         bool IncludeChildren { get; }
         bool IncludeDescendants { get; }
         bool EnableFieldCache { get; }
+        string DownloadHost { get; }
         IReadOnlyDictionary<Guid, FieldContainer> FieldCache { get; }
         string Path { get; }
 
-        FieldContainer GetOrAddFields(Guid id, Func<FieldContainer> loader);
+        Task<FieldContainer> GetOrAddFieldsAsync(Guid id, Func<Task<FieldContainer>> loader, CancellationToken cancellationToken = default);
     }
 }

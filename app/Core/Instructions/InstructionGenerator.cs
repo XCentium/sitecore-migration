@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Source;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
     public interface IRootStage
     {
+        IRootStage WithDownloadHost(string downloadHost);
         IAfterScope RootOnly();
         IAfterScope ChildrenOnly();
         IAfterScope DescendantsOnly();
@@ -17,6 +19,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
     public interface IAfterScope
     {
         IAfterScope DisableFieldCache();
+        IAfterScope WithDownloadHost(string downloadHost);
         IWhenStage When(Func<SourceItem, bool> predicate);
         IWhenStage When(Func<SourceItem, PathContext, bool> predicate);
         IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null);
@@ -26,6 +29,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId = null);
         IThenStage UpdateFields(Func<SourceItem, PathContext, FieldContainer> fields, string itemId = null);
         IThenStage UpdateFields(Func<PathContext, FieldContainer> fields, string itemId = null);
+        IThenStage UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId = null);
+        IThenStage UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId = null);
+        IThenStage UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId = null);
         IThenStage RenameItem(string newName, string itemId = null);
         IThenStage RenameItem(Func<SourceItem, RenameItemInstruction> item);
         IThenStage RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item);
@@ -45,11 +51,15 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<SourceItem, PathContext, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<PathContext, IEnumerable<IInstruction>> action);
+        IThenStage Then(Func<SourceItem, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<SourceItem, PathContext, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<PathContext, Task<IEnumerable<IInstruction>>> action);
     }
 
     public interface IWhenStage
     {
         IWhenStage DisableFieldCache();
+        IWhenStage WithDownloadHost(string downloadHost);
         IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null);
         IThenStage CreateItem(Func<SourceItem, CreateItemInstruction> item);
         IThenStage CreateItem(Func<SourceItem, PathContext, CreateItemInstruction> item);
@@ -57,6 +67,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId = null);
         IThenStage UpdateFields(Func<SourceItem, PathContext, FieldContainer> fields, string itemId = null);
         IThenStage UpdateFields(Func<PathContext, FieldContainer> fields, string itemId = null);
+        IThenStage UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId = null);
+        IThenStage UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId = null);
+        IThenStage UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId = null);
         IThenStage RenameItem(string newName, string itemId = null);
         IThenStage RenameItem(Func<SourceItem, RenameItemInstruction> item);
         IThenStage RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item);
@@ -76,11 +89,15 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<SourceItem, PathContext, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<PathContext, IEnumerable<IInstruction>> action);
+        IThenStage Then(Func<SourceItem, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<SourceItem, PathContext, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<PathContext, Task<IEnumerable<IInstruction>>> action);
     }
 
     public interface IThenStage
     {
         IThenStage DisableFieldCache();
+        IThenStage WithDownloadHost(string downloadHost);
         IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null);
         IThenStage CreateItem(Func<SourceItem, CreateItemInstruction> item);
         IThenStage CreateItem(Func<SourceItem, PathContext, CreateItemInstruction> item);
@@ -88,6 +105,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId = null);
         IThenStage UpdateFields(Func<SourceItem, PathContext, FieldContainer> fields, string itemId = null);
         IThenStage UpdateFields(Func<PathContext, FieldContainer> fields, string itemId = null);
+        IThenStage UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId = null);
+        IThenStage UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId = null);
+        IThenStage UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId = null);
         IThenStage RenameItem(string newName, string itemId = null);
         IThenStage RenameItem(Func<SourceItem, RenameItemInstruction> item);
         IThenStage RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item);
@@ -107,11 +127,14 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<SourceItem, PathContext, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<PathContext, IEnumerable<IInstruction>> action);
+        IThenStage Then(Func<SourceItem, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<SourceItem, PathContext, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<PathContext, Task<IEnumerable<IInstruction>>> action);
         IWhenStage When(Func<SourceItem, bool> predicate);
         IWhenStage When(Func<SourceItem, PathContext, bool> predicate);
         IRootStage Path(string path);
         IRootStage Path(SourceItem root);
-        IEnumerable<IInstruction> Execute();
+        Task<IEnumerable<IInstruction>> ExecuteAsync();
     }
 
     public sealed class PathContext : IPathContext
@@ -123,7 +146,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             if (spec == null)
                 throw new ArgumentNullException(nameof(spec));
 
-            RootItem = spec.RootItem ?? throw new ArgumentNullException(nameof(spec.RootItem));
+            RootItem = spec.RootItem;
             Item = spec.RootItem;
             RootPath = spec.Path ?? string.Empty;
             RootId = spec.RootId;
@@ -131,6 +154,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IncludeChildren = spec.IncludeChildren;
             IncludeDescendants = spec.IncludeDescendants;
             EnableFieldCache = !spec.DisableFieldCache;
+            DownloadHost = spec.DownloadHost;
         }
 
         public SourceItem Item { get; internal set; }
@@ -141,10 +165,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public bool IncludeChildren { get; internal set; }
         public bool IncludeDescendants { get; internal set; }
         public bool EnableFieldCache { get; internal set; }
+        public string DownloadHost { get; internal set; }
         public IReadOnlyDictionary<Guid, FieldContainer> FieldCache => fieldCache;
         public string Path => RootPath;
 
-        public FieldContainer GetOrAddFields(Guid id, Func<FieldContainer> loader)
+        public async Task<FieldContainer> GetOrAddFieldsAsync(Guid id, Func<Task<FieldContainer>> loader, System.Threading.CancellationToken cancellationToken = default)
         {
             if (loader == null)
                 throw new ArgumentNullException(nameof(loader));
@@ -152,7 +177,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
             if (EnableFieldCache && fieldCache.TryGetValue(id, out var cached))
                 return cached;
 
-            var fields = loader() ?? new FieldContainer();
+            cancellationToken.ThrowIfCancellationRequested();
+            var fields = await loader().ConfigureAwait(false) ?? new FieldContainer();
             if (EnableFieldCache)
                 fieldCache[id] = fields;
             return fields;
@@ -161,14 +187,14 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
     internal sealed class Rule
     {
-        public Rule(Func<PathContext, bool> predicate, Func<PathContext, IEnumerable<IInstruction>> action)
+        public Rule(Func<PathContext, bool> predicate, Func<PathContext, Task<IEnumerable<IInstruction>>> action)
         {
             Predicate = predicate ?? (_ => true);
-            Action = action ?? (_ => Enumerable.Empty<IInstruction>());
+            Action = action ?? (_ => Task.FromResult<IEnumerable<IInstruction>>(Array.Empty<IInstruction>()));
         }
 
         public Func<PathContext, bool> Predicate { get; }
-        public Func<PathContext, IEnumerable<IInstruction>> Action { get; }
+        public Func<PathContext, Task<IEnumerable<IInstruction>>> Action { get; }
     }
 
     internal sealed class RootSpec
@@ -180,28 +206,30 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public bool IncludeChildren { get; set; }
         public bool IncludeDescendants { get; set; }
         public bool DisableFieldCache { get; set; }
+        public string DownloadHost { get; set; }
         public List<Rule> Rules { get; } = new List<Rule>();
     }
 
     public sealed class InstructionGenerator
     {
         private readonly ISourceRepository repository;
+        private readonly string defaultDownloadHost;
         private readonly List<RootSpec> specs = new List<RootSpec>();
 
-        public InstructionGenerator(ISourceRepository repository)
+        public InstructionGenerator(ISourceRepository repository, string downloadHost = null)
         {
             this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
+            defaultDownloadHost = NormalizeDownloadHost(downloadHost);
         }
+
+        public ISourceRepository SourceRepository => repository;
 
         public IRootStage Path(string path)
         {
-            var item = repository.GetByPath(path, null);
-            if (item == null)
-            {
-                throw new ArgumentException($"Path not found: {path}");
-            }
+            if (string.IsNullOrWhiteSpace(path))
+                throw new ArgumentException("A source path is required.", nameof(path));
 
-            return Start(item, path);
+            return Start(null, path);
         }
 
         public IRootStage Path(SourceItem root)
@@ -212,9 +240,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return Start(root, root.Path);
         }
 
-        public IEnumerable<IInstruction> Execute()
+        public Task<IEnumerable<IInstruction>> ExecuteAsync()
         {
-            return ExecuteInternal();
+            return ExecuteInternalAsync();
         }
 
         private IRootStage Start(SourceItem root, string path)
@@ -223,19 +251,56 @@ namespace Nevnet.Sitecore.Migration.Instructions
             {
                 RootItem = root,
                 Path = path,
-                RootId = root.Id
+                RootId = root?.Id,
+                DownloadHost = defaultDownloadHost
             };
 
             specs.Add(spec);
             return new RootBuilder(this, spec);
         }
 
-        internal IEnumerable<IInstruction> ExecuteInternal()
+        private static string NormalizeDownloadHost(string downloadHost)
         {
+            if (string.IsNullOrWhiteSpace(downloadHost))
+                return null;
+
+            var trimmed = downloadHost.Trim().TrimEnd('/');
+            if (Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+                return trimmed;
+
+            if (trimmed.Contains("://"))
+                return trimmed;
+
+            return $"https://{trimmed.TrimStart('/')}";
+        }
+
+        internal async Task<IEnumerable<IInstruction>> ExecuteInternalAsync()
+        {
+            var instructions = new List<IInstruction>();
+
             foreach (var spec in specs)
             {
                 var ctx = new PathContext(spec);
-                foreach (var item in Enumerate(spec))
+                if (spec.RootItem == null)
+                {
+                    if (string.IsNullOrWhiteSpace(spec.Path))
+                        continue;
+
+                    var root = await repository.GetByPathAsync(spec.Path, ctx).ConfigureAwait(false);
+                    if (root == null)
+                        continue;
+
+                    spec.RootItem = root;
+                    ctx.RootItem = root;
+                    ctx.Item = root;
+                }
+                else
+                {
+                    ctx.RootItem = spec.RootItem;
+                    ctx.Item = spec.RootItem;
+                }
+
+                foreach (var item in await EnumerateAsync(spec, ctx).ConfigureAwait(false))
                 {
                     ctx.Item = item;
                     foreach (var rule in spec.Rules)
@@ -243,48 +308,57 @@ namespace Nevnet.Sitecore.Migration.Instructions
                         if (!rule.Predicate(ctx))
                             continue;
 
-                        var instructions = rule.Action(ctx);
-                        if (instructions == null)
+                        var ruleInstructions = await rule.Action(ctx).ConfigureAwait(false);
+                        if (ruleInstructions == null)
                             continue;
 
-                        foreach (var instruction in instructions)
-                            yield return instruction;
+                        instructions.AddRange(ruleInstructions);
                     }
                 }
             }
+
+            return instructions;
         }
 
-        private IEnumerable<SourceItem> Enumerate(RootSpec spec)
+        private async Task<IReadOnlyList<SourceItem>> EnumerateAsync(RootSpec spec, PathContext context)
         {
+            var items = new List<SourceItem>();
+
             if (spec.IncludeRoot)
-                yield return spec.RootItem;
+                items.Add(spec.RootItem);
 
             if (spec.IncludeDescendants)
             {
-                foreach (var descendant in EnumerateDescendants(spec.RootItem))
-                    yield return descendant;
+                var descendants = await EnumerateDescendantsAsync(spec.RootItem, context).ConfigureAwait(false);
+                items.AddRange(descendants);
             }
             else if (spec.IncludeChildren)
             {
-                foreach (var child in spec.RootItem.Children)
-                    yield return child;
+                items.AddRange(await repository.GetChildrenAsync(spec.RootItem.Id, context).ConfigureAwait(false));
             }
+
+            return items;
         }
 
-        private static IEnumerable<SourceItem> EnumerateDescendants(SourceItem root)
+        private async Task<IReadOnlyList<SourceItem>> EnumerateDescendantsAsync(SourceItem root, PathContext context)
         {
+            var results = new List<SourceItem>();
             var stack = new Stack<SourceItem>();
-            foreach (var child in root.Children)
+            var children = await repository.GetChildrenAsync(root.Id, context).ConfigureAwait(false);
+            foreach (var child in children)
                 stack.Push(child);
 
             while (stack.Count > 0)
             {
                 var item = stack.Pop();
-                yield return item;
+                results.Add(item);
 
-                foreach (var child in item.Children)
+                var grandChildren = await repository.GetChildrenAsync(item.Id, context).ConfigureAwait(false);
+                foreach (var child in grandChildren)
                     stack.Push(child);
             }
+
+            return results;
         }
 
         private sealed class RootBuilder : IRootStage, IAfterScope, IWhenStage, IThenStage
@@ -305,6 +379,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 spec.IncludeRoot = true;
                 spec.IncludeChildren = false;
                 spec.IncludeDescendants = false;
+                return this;
+            }
+
+            public IRootStage WithDownloadHost(string downloadHost)
+            {
+                spec.DownloadHost = NormalizeDownloadHost(downloadHost);
                 return this;
             }
 
@@ -363,13 +443,13 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
             public IThenStage CreateItem(string itemId = null, string name = null, string parentId = null, string templateId = null)
             {
-                return AddInstruction(ctx => new CreateItemInstruction
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(new CreateItemInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
                     Name = name ?? ctx.Item.Name,
                     Parent = parentId ?? ctx.Item.ParentId.ToString("B").ToUpperInvariant(),
                     TemplateId = ParseTemplateId(templateId, ctx.Item)
-                });
+                }));
             }
 
             public IThenStage CreateItem(Func<SourceItem, CreateItemInstruction> item)
@@ -377,7 +457,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item)));
             }
 
             public IThenStage CreateItem(Func<SourceItem, PathContext, CreateItemInstruction> item)
@@ -385,7 +465,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item, ctx));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item, ctx)));
             }
 
             public IThenStage CreateItem(Func<PathContext, CreateItemInstruction> item)
@@ -393,7 +473,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(item);
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx)));
             }
 
             public IThenStage UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId = null)
@@ -401,10 +481,10 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (fields == null)
                     throw new ArgumentNullException(nameof(fields));
 
-                return AddInstruction(ctx => new UpdateFieldsInstruction
+                return AddInstructionAsync(async ctx => new UpdateFieldsInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
-                    Fields = fields(ctx.Item) ?? ctx.Item.GetFields()
+                    Fields = fields(ctx.Item) ?? await ctx.Item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false).ConfigureAwait(false)
                 });
             }
 
@@ -413,10 +493,10 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (fields == null)
                     throw new ArgumentNullException(nameof(fields));
 
-                return AddInstruction(ctx => new UpdateFieldsInstruction
+                return AddInstructionAsync(async ctx => new UpdateFieldsInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
-                    Fields = fields(ctx.Item, ctx) ?? ctx.Item.GetFields()
+                    Fields = fields(ctx.Item, ctx) ?? await ctx.Item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false).ConfigureAwait(false)
                 });
             }
 
@@ -425,10 +505,46 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (fields == null)
                     throw new ArgumentNullException(nameof(fields));
 
-                return AddInstruction(ctx => new UpdateFieldsInstruction
+                return AddInstructionAsync(async ctx => new UpdateFieldsInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
-                    Fields = fields(ctx) ?? ctx.Item.GetFields()
+                    Fields = fields(ctx) ?? await ctx.Item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false).ConfigureAwait(false)
+                });
+            }
+
+            public IThenStage UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId = null)
+            {
+                if (fields == null)
+                    throw new ArgumentNullException(nameof(fields));
+
+                return AddInstructionAsync(async ctx => new UpdateFieldsInstruction
+                {
+                    ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
+                    Fields = await fields(ctx.Item).ConfigureAwait(false) ?? await ctx.Item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false).ConfigureAwait(false)
+                });
+            }
+
+            public IThenStage UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId = null)
+            {
+                if (fields == null)
+                    throw new ArgumentNullException(nameof(fields));
+
+                return AddInstructionAsync(async ctx => new UpdateFieldsInstruction
+                {
+                    ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
+                    Fields = await fields(ctx.Item, ctx).ConfigureAwait(false) ?? await ctx.Item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false).ConfigureAwait(false)
+                });
+            }
+
+            public IThenStage UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId = null)
+            {
+                if (fields == null)
+                    throw new ArgumentNullException(nameof(fields));
+
+                return AddInstructionAsync(async ctx => new UpdateFieldsInstruction
+                {
+                    ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
+                    Fields = await fields(ctx).ConfigureAwait(false) ?? await ctx.Item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false).ConfigureAwait(false)
                 });
             }
 
@@ -437,11 +553,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (string.IsNullOrWhiteSpace(newName))
                     throw new ArgumentException("A new item name is required.", nameof(newName));
 
-                return AddInstruction(ctx => new RenameItemInstruction
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(new RenameItemInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
                     Name = newName
-                });
+                }));
             }
 
             public IThenStage RenameItem(Func<SourceItem, RenameItemInstruction> item)
@@ -449,7 +565,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item)));
             }
 
             public IThenStage RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item)
@@ -457,7 +573,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item, ctx));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item, ctx)));
             }
 
             public IThenStage RenameItem(Func<PathContext, RenameItemInstruction> item)
@@ -465,7 +581,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(item);
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx)));
             }
 
             public IThenStage MoveItem(string parentId, string itemId = null)
@@ -473,11 +589,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (string.IsNullOrWhiteSpace(parentId))
                     throw new ArgumentException("A target parent ID is required.", nameof(parentId));
 
-                return AddInstruction(ctx => new MoveItemInstruction
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(new MoveItemInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
                     Parent = parentId
-                });
+                }));
             }
 
             public IThenStage MoveItem(Func<SourceItem, MoveItemInstruction> item)
@@ -485,7 +601,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item)));
             }
 
             public IThenStage MoveItem(Func<SourceItem, PathContext, MoveItemInstruction> item)
@@ -493,7 +609,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item, ctx));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item, ctx)));
             }
 
             public IThenStage MoveItem(Func<PathContext, MoveItemInstruction> item)
@@ -501,7 +617,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(item);
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx)));
             }
 
             public IThenStage ChangeTemplate(string templateId, string itemId = null)
@@ -509,11 +625,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (string.IsNullOrWhiteSpace(templateId))
                     throw new ArgumentException("A target template ID is required.", nameof(templateId));
 
-                return AddInstruction(ctx => new ChangeTemplateInstruction
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(new ChangeTemplateInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant(),
                     TemplateId = ParseTemplateId(templateId, ctx.Item)
-                });
+                }));
             }
 
             public IThenStage ChangeTemplate(Func<SourceItem, ChangeTemplateInstruction> item)
@@ -521,7 +637,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item)));
             }
 
             public IThenStage ChangeTemplate(Func<SourceItem, PathContext, ChangeTemplateInstruction> item)
@@ -529,7 +645,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item, ctx));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item, ctx)));
             }
 
             public IThenStage ChangeTemplate(Func<PathContext, ChangeTemplateInstruction> item)
@@ -537,15 +653,15 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(item);
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx)));
             }
 
             public IThenStage ResetVersions(string itemId = null)
             {
-                return AddInstruction(ctx => new ResetVersionsInstruction
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(new ResetVersionsInstruction
                 {
                     ItemId = itemId ?? ctx.Item.Id.ToString("B").ToUpperInvariant()
-                });
+                }));
             }
 
             public IThenStage ResetVersions(Func<SourceItem, ResetVersionsInstruction> item)
@@ -553,7 +669,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item)));
             }
 
             public IThenStage ResetVersions(Func<SourceItem, PathContext, ResetVersionsInstruction> item)
@@ -561,7 +677,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(ctx => item(ctx.Item, ctx));
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx.Item, ctx)));
             }
 
             public IThenStage ResetVersions(Func<PathContext, ResetVersionsInstruction> item)
@@ -569,7 +685,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (item == null)
                     throw new ArgumentNullException(nameof(item));
 
-                return AddInstruction(item);
+                return AddInstructionAsync(ctx => Task.FromResult<IInstruction>(item(ctx)));
             }
 
             public IThenStage Then(Func<SourceItem, IEnumerable<IInstruction>> action)
@@ -577,7 +693,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (action == null)
                     throw new ArgumentNullException(nameof(action));
 
-                spec.Rules.Add(new Rule(predicate, ctx => action(ctx.Item)));
+                spec.Rules.Add(new Rule(predicate, ctx => Task.FromResult(action(ctx.Item))));
                 whenSet = false;
                 return this;
             }
@@ -587,12 +703,42 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (action == null)
                     throw new ArgumentNullException(nameof(action));
 
-                spec.Rules.Add(new Rule(predicate, ctx => action(ctx.Item, ctx)));
+                spec.Rules.Add(new Rule(predicate, ctx => Task.FromResult(action(ctx.Item, ctx))));
                 whenSet = false;
                 return this;
             }
 
             public IThenStage Then(Func<PathContext, IEnumerable<IInstruction>> action)
+            {
+                if (action == null)
+                    throw new ArgumentNullException(nameof(action));
+
+                spec.Rules.Add(new Rule(predicate, ctx => Task.FromResult(action(ctx))));
+                whenSet = false;
+                return this;
+            }
+
+            public IThenStage Then(Func<SourceItem, Task<IEnumerable<IInstruction>>> action)
+            {
+                if (action == null)
+                    throw new ArgumentNullException(nameof(action));
+
+                spec.Rules.Add(new Rule(predicate, ctx => action(ctx.Item)));
+                whenSet = false;
+                return this;
+            }
+
+            public IThenStage Then(Func<SourceItem, PathContext, Task<IEnumerable<IInstruction>>> action)
+            {
+                if (action == null)
+                    throw new ArgumentNullException(nameof(action));
+
+                spec.Rules.Add(new Rule(predicate, ctx => action(ctx.Item, ctx)));
+                whenSet = false;
+                return this;
+            }
+
+            public IThenStage Then(Func<PathContext, Task<IEnumerable<IInstruction>>> action)
             {
                 if (action == null)
                     throw new ArgumentNullException(nameof(action));
@@ -603,6 +749,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             }
 
             IAfterScope IAfterScope.DisableFieldCache() => DisableFieldCache();
+            IAfterScope IAfterScope.WithDownloadHost(string downloadHost) => this;
             IThenStage IAfterScope.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
             IThenStage IAfterScope.CreateItem(Func<SourceItem, CreateItemInstruction> item) => CreateItem(item);
             IThenStage IAfterScope.CreateItem(Func<SourceItem, PathContext, CreateItemInstruction> item) => CreateItem(item);
@@ -610,6 +757,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IAfterScope.UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IAfterScope.UpdateFields(Func<SourceItem, PathContext, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IAfterScope.UpdateFields(Func<PathContext, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IAfterScope.UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IAfterScope.UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IAfterScope.UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IAfterScope.RenameItem(string newName, string itemId) => RenameItem(newName, itemId);
             IThenStage IAfterScope.RenameItem(Func<SourceItem, RenameItemInstruction> item) => RenameItem(item);
             IThenStage IAfterScope.RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item) => RenameItem(item);
@@ -628,6 +778,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IAfterScope.ResetVersions(Func<PathContext, ResetVersionsInstruction> item) => ResetVersions(item);
 
             IWhenStage IWhenStage.DisableFieldCache() => this;
+            IWhenStage IWhenStage.WithDownloadHost(string downloadHost) => this;
             IThenStage IWhenStage.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
             IThenStage IWhenStage.CreateItem(Func<SourceItem, CreateItemInstruction> item) => CreateItem(item);
             IThenStage IWhenStage.CreateItem(Func<SourceItem, PathContext, CreateItemInstruction> item) => CreateItem(item);
@@ -635,6 +786,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IWhenStage.UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IWhenStage.UpdateFields(Func<SourceItem, PathContext, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IWhenStage.UpdateFields(Func<PathContext, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IWhenStage.UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IWhenStage.UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IWhenStage.UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IWhenStage.RenameItem(string newName, string itemId) => RenameItem(newName, itemId);
             IThenStage IWhenStage.RenameItem(Func<SourceItem, RenameItemInstruction> item) => RenameItem(item);
             IThenStage IWhenStage.RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item) => RenameItem(item);
@@ -653,6 +807,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IWhenStage.ResetVersions(Func<PathContext, ResetVersionsInstruction> item) => ResetVersions(item);
 
             IThenStage IThenStage.DisableFieldCache() => this;
+            IThenStage IThenStage.WithDownloadHost(string downloadHost) => this;
             IThenStage IThenStage.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
             IThenStage IThenStage.CreateItem(Func<SourceItem, CreateItemInstruction> item) => CreateItem(item);
             IThenStage IThenStage.CreateItem(Func<SourceItem, PathContext, CreateItemInstruction> item) => CreateItem(item);
@@ -660,6 +815,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IThenStage.UpdateFields(Func<SourceItem, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IThenStage.UpdateFields(Func<SourceItem, PathContext, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IThenStage.UpdateFields(Func<PathContext, FieldContainer> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IThenStage.UpdateFields(Func<SourceItem, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IThenStage.UpdateFields(Func<SourceItem, PathContext, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
+            IThenStage IThenStage.UpdateFields(Func<PathContext, Task<FieldContainer>> fields, string itemId) => UpdateFields(fields, itemId);
             IThenStage IThenStage.RenameItem(string newName, string itemId) => RenameItem(newName, itemId);
             IThenStage IThenStage.RenameItem(Func<SourceItem, RenameItemInstruction> item) => RenameItem(item);
             IThenStage IThenStage.RenameItem(Func<SourceItem, PathContext, RenameItemInstruction> item) => RenameItem(item);
@@ -677,6 +835,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IThenStage.ResetVersions(Func<SourceItem, PathContext, ResetVersionsInstruction> item) => ResetVersions(item);
             IThenStage IThenStage.ResetVersions(Func<PathContext, ResetVersionsInstruction> item) => ResetVersions(item);
             IThenStage IThenStage.Then(Func<PathContext, IEnumerable<IInstruction>> action) => Then(action);
+            IThenStage IThenStage.Then(Func<SourceItem, Task<IEnumerable<IInstruction>>> action) => Then(action);
+            IThenStage IThenStage.Then(Func<SourceItem, PathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
+            IThenStage IThenStage.Then(Func<PathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
             IWhenStage IThenStage.When(Func<SourceItem, bool> predicate) => When(predicate);
             IWhenStage IThenStage.When(Func<SourceItem, PathContext, bool> predicate) => When(predicate);
 
@@ -696,22 +857,24 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return owner.Path(root);
             }
 
-            public IEnumerable<IInstruction> Execute()
+            IRootStage IRootStage.WithDownloadHost(string downloadHost) => WithDownloadHost(downloadHost);
+
+            public Task<IEnumerable<IInstruction>> ExecuteAsync()
             {
                 if (whenSet)
-                    throw new InvalidOperationException("Dangling When(...) with no Then(...). Add at least one Then(...) before Execute().");
+                    throw new InvalidOperationException("Dangling When(...) with no Then(...). Add at least one Then(...) before ExecuteAsync().");
 
-                return owner.ExecuteInternal();
+                return owner.ExecuteInternalAsync();
             }
 
-            private IThenStage AddInstruction(Func<PathContext, IInstruction> factory)
+            private IThenStage AddInstructionAsync(Func<PathContext, Task<IInstruction>> factory)
             {
                 if (factory == null)
                     throw new ArgumentNullException(nameof(factory));
 
-                spec.Rules.Add(new Rule(predicate, ctx =>
+                spec.Rules.Add(new Rule(predicate, async ctx =>
                 {
-                    var instruction = factory(ctx);
+                    var instruction = await factory(ctx).ConfigureAwait(false);
                     return instruction == null ? Enumerable.Empty<IInstruction>() : new[] { instruction };
                 }));
 
@@ -726,6 +889,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
                 return item.TemplateId;
             }
+
         }
     }
 }

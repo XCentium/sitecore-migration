@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Source
@@ -9,11 +11,11 @@ namespace Nevnet.Sitecore.Migration.Source
         string DatabaseName { get; }
         int ItemCount { get; }
 
-        SourceItem GetById(Guid id, IPathContext context);
-        SourceItem GetByPath(string path, IPathContext context);
-        IEnumerable<SourceItem> GetChildren(Guid parentId, IPathContext context);
-        IEnumerable<SourceItem> EnumerateScope(string rootPath, ScopeKind scope, IPathContext executionContext);
-        FieldContainer GetFields(Guid id, IPathContext context);
-        string GetTemplateName(Guid templateId);
+        Task<SourceItem> GetByIdAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default);
+        Task<SourceItem> GetByPathAsync(string path, IPathContext context, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<SourceItem>> GetChildrenAsync(Guid parentId, IPathContext context, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<SourceItem>> EnumerateScopeAsync(string rootPath, ScopeKind scope, IPathContext executionContext, CancellationToken cancellationToken = default);
+        Task<FieldContainer> GetFieldsAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default);
+        Task<string> GetTemplateNameAsync(Guid templateId, CancellationToken cancellationToken = default);
     }
 }

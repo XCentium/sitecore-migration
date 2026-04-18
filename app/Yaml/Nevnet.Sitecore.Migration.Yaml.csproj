@@ -33,7 +33,7 @@
 
   <ItemGroup>
     <Compile Include="Source\SourceIndexState.cs" />
-    <Compile Include="Source\YamlSourceRepositoryFactory.cs" />
+    <Compile Include="Source\YamlSourceRepositoryProvider.cs" />
     <Compile Include="Source\YamlSourceParser.cs" />
     <Compile Include="Source\YamlSourceRepository.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

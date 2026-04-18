@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Nevnet.Sitecore.Migration.Source;
 using System;
 using System.IO;
@@ -15,7 +15,7 @@ namespace Nevnet.Sitecore.Migration.Tasks
             this.logger = logger;
         }
 
-        public Task Run(IIndexableSourceRepository repository, string indexFilePath)
+        public async Task RunAsync(IIndexableSourceRepository repository, string indexFilePath)
         {
             if (repository == null)
                 throw new ArgumentNullException(nameof(repository));
@@ -24,9 +24,8 @@ namespace Nevnet.Sitecore.Migration.Tasks
                 ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "source-index.pb")
                 : indexFilePath;
 
-            var writtenPath = repository.SaveIndex(resolvedIndexPath);
+            var writtenPath = await repository.SaveIndexAsync(resolvedIndexPath).ConfigureAwait(false);
             logger?.LogInformation("Built protobuf index at {IndexPath} from {ItemCount} source items.", writtenPath, repository.ItemCount);
-            return Task.CompletedTask;
         }
     }
 }

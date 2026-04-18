@@ -1,10 +1,12 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nevnet.Sitecore.Migration.Source;
 using Nevnet.Sitecore.Migration.Tasks;
 using Nevnet.Sitecore.Migration.Yaml;
 using System;
+using System.Collections.Generic;
 using System.CommandLine;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Nevnet.Sitecore.Migration.Cli
@@ -20,16 +22,14 @@ namespace Nevnet.Sitecore.Migration.Cli
             services.AddTransient<ResetDatabaseTask>();
             services.AddTransient<GenerateInstructionsTask>();
             services.AddTransient<BuildIndexTask>();
-            services.AddSingleton<ISourceRepositoryFactory, YamlSourceRepositoryFactory>();
-            services.AddSingleton(new ParserConfiguration());
-            services.AddSingleton(new InvocationConfiguration());
+            services.AddSourceProvider<YamlSourceRepositoryProvider>();
             services.AddSingleton(CreateRootCommand);
 
             using var provider = services.BuildServiceProvider();
             var root = provider.GetRequiredService<RootCommand>();
-            var parseResult = root.Parse(args.Length == 0 ? new[] { "--help" } : args, provider.GetRequiredService<ParserConfiguration>());
+            var parseResult = root.Parse(args.Length == 0 ? new[] { "--help" } : args);
 
-            return await parseResult.InvokeAsync(provider.GetRequiredService<InvocationConfiguration>());
+            return await parseResult.InvokeAsync();
         }
 
         private static RootCommand CreateRootCommand(IServiceProvider services)
@@ -116,7 +116,7 @@ namespace Nevnet.Sitecore.Migration.Cli
                 var uo = parseResult.GetValue(dbUserOverwriteOption);
 
                 var task = services.GetRequiredService<ResetDatabaseTask>();
-                await task.Run(db, user, password, d, c, uo);
+                await task.RunAsync(db, user, password, d, c, uo);
             });
 
             return command;
@@ -146,6 +146,16 @@ namespace Nevnet.Sitecore.Migration.Cli
             {
                 Description = "Optional protobuf index cache to hydrate from."
             };
+            var pluginAssemblyOption = new Option<string>("--plugin-assembly")
+            {
+                Description = "Optional migration assembly to load for custom generator logic. If omitted, the CLI scans adjacent DLLs and a plugins folder."
+            };
+            pluginAssemblyOption.Aliases.Add("-a");
+            var entryPointOption = new Option<string>("--entry-point")
+            {
+                Description = "Attributed migration method name to invoke from the plugin assembly or auto-discovered DLLs."
+            };
+            entryPointOption.Aliases.Add("-e");
             var providerOption = new Option<string>("--provider")
             {
                 Description = "Source provider to use."
@@ -160,6 +170,8 @@ namespace Nevnet.Sitecore.Migration.Cli
             command.Add(outputOption);
             command.Add(downloadHostOption);
             command.Add(indexOption);
+            command.Add(pluginAssemblyOption);
+            command.Add(entryPointOption);
             command.Add(providerOption);
 
             command.SetAction(async parseResult =>
@@ -168,13 +180,15 @@ namespace Nevnet.Sitecore.Migration.Cli
                 var output = parseResult.GetValue(outputOption);
                 var downloadHost = parseResult.GetValue(downloadHostOption);
                 var index = parseResult.GetValue(indexOption);
+                var pluginAssemblyPath = parseResult.GetValue(pluginAssemblyOption);
+                var entryPoint = parseResult.GetValue(entryPointOption);
                 var providerName = parseResult.GetValue(providerOption);
 
                 var task = services.GetRequiredService<GenerateInstructionsTask>();
                 var logger = services.GetRequiredService<ILogger<Program>>();
-                var repository = CreateSourceRepository(services, providerName, source, index);
+                var repository = await CreateSourceRepositoryAsync(services, providerName, source, index);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
-                await task.Run(repository, output, downloadHost);
+                await task.RunAsync(repository, output, downloadHost, pluginAssemblyPath, entryPoint);
             });
 
             return command;
@@ -216,30 +230,42 @@ namespace Nevnet.Sitecore.Migration.Cli
 
                 var task = services.GetRequiredService<BuildIndexTask>();
                 var logger = services.GetRequiredService<ILogger<Program>>();
-                var repository = CreateSourceRepository(services, providerName, source, null);
+                var repository = await CreateIndexableSourceRepositoryAsync(services, providerName, source);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
-                await task.Run((IIndexableSourceRepository)repository, outputFile);
+                await task.RunAsync(repository, outputFile);
             });
 
             return command;
         }
 
-        private static ISourceRepository CreateSourceRepository(IServiceProvider services, string providerName, string sourcePath, string indexPath)
+        private static async Task<ISourceRepository> CreateSourceRepositoryAsync(IServiceProvider services, string providerName, string sourcePath, string indexPath)
         {
             var resolvedProvider = string.IsNullOrWhiteSpace(providerName)
                 ? "yaml"
                 : providerName.Trim();
 
-            switch (resolvedProvider.ToLowerInvariant())
-            {
-                case "yaml":
-                    var repositoryFactory = services.GetRequiredService<ISourceRepositoryFactory>();
-                    return string.IsNullOrWhiteSpace(indexPath)
-                        ? repositoryFactory.Create(sourcePath)
-                        : repositoryFactory.CreateFromIndex(indexPath);
-                default:
-                    throw new NotSupportedException($"Unsupported source provider: {resolvedProvider}");
-            }
+            var provider = services.GetRequiredService<IEnumerable<ISourceRepositoryProvider>>()
+                .FirstOrDefault(item => item != null && item.Name.Equals(resolvedProvider, StringComparison.OrdinalIgnoreCase));
+            if (provider == null)
+                throw new NotSupportedException($"Unsupported source provider: {resolvedProvider}");
+
+            return string.IsNullOrWhiteSpace(indexPath)
+                ? await provider.CreateAsync(sourcePath).ConfigureAwait(false)
+                : await provider.CreateFromIndexAsync(indexPath).ConfigureAwait(false);
+        }
+
+        private static async Task<IIndexableSourceRepository> CreateIndexableSourceRepositoryAsync(IServiceProvider services, string providerName, string sourcePath)
+        {
+            var resolvedProvider = string.IsNullOrWhiteSpace(providerName)
+                ? "yaml"
+                : providerName.Trim();
+
+            var provider = services.GetRequiredService<IEnumerable<ISourceRepositoryProvider>>()
+                .FirstOrDefault(item => item != null && item.Name.Equals(resolvedProvider, StringComparison.OrdinalIgnoreCase));
+            if (provider == null)
+                throw new NotSupportedException($"Unsupported source provider: {resolvedProvider}");
+
+            return await provider.CreateIndexableAsync(sourcePath).ConfigureAwait(false);
         }
     }
 }

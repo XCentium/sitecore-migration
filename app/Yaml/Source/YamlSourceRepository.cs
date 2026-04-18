@@ -1,37 +1,34 @@
 using ProtoBuf;
+using Nevnet.Sitecore.Migration.Source;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Instructions;
 
-namespace Nevnet.Sitecore.Migration.Source
+namespace Nevnet.Sitecore.Migration.Yaml.Source
 {
     public sealed class YamlSourceRepository : IIndexableSourceRepository
     {
+        private static readonly Guid TemplateTemplateId = Guid.Parse("ab86861a-6030-46c5-b394-e8f99e8b87db");
         private readonly YamlSourceParser parser = new YamlSourceParser();
         private readonly Dictionary<Guid, IndexedSourceItem> byId = new Dictionary<Guid, IndexedSourceItem>();
         private readonly Dictionary<string, Guid> byPath = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Guid, List<Guid>> childrenByParentId = new Dictionary<Guid, List<Guid>>();
         private readonly Dictionary<Guid, string> templateNamesById = new Dictionary<Guid, string>();
 
-        public YamlSourceRepository(string rootPath, string databaseName = "web_legacy")
+        private YamlSourceRepository(string databaseName, string corpusRootPath)
         {
-            if (string.IsNullOrWhiteSpace(rootPath))
-                throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
-
             DatabaseName = databaseName ?? string.Empty;
-            CorpusRootPath = NormalizePath(rootPath);
-            if (!Directory.Exists(CorpusRootPath))
-                throw new DirectoryNotFoundException($"Source YAML root not found: {CorpusRootPath}");
-
+            CorpusRootPath = corpusRootPath ?? string.Empty;
+            IndexFilePath = string.Empty;
             Files = Directory.GetFiles(CorpusRootPath, "*.yml", SearchOption.AllDirectories)
                 .Concat(Directory.GetFiles(CorpusRootPath, "*.yaml", SearchOption.AllDirectories))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-
-            IndexFiles(Files);
         }
 
         private YamlSourceRepository(string databaseName, string corpusRootPath, string indexFilePath, IEnumerable<SourceIndexRecord> records)
@@ -55,7 +52,18 @@ namespace Nevnet.Sitecore.Migration.Source
         public string[] Files { get; }
         public int ItemCount => byId.Count;
 
-        public static YamlSourceRepository FromIndex(string indexFilePath)
+        public static async Task<YamlSourceRepository> CreateAsync(string rootPath, string databaseName = "web_legacy", CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(rootPath))
+                throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
+
+            var repository = CreateFileSystemRepository(rootPath, databaseName);
+            await repository.IndexFilesAsync(repository.Files, cancellationToken).ConfigureAwait(false);
+
+            return repository;
+        }
+
+        public static async Task<YamlSourceRepository> FromIndexAsync(string indexFilePath, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(indexFilePath))
                 throw new ArgumentException("An index file path is required.", nameof(indexFilePath));
@@ -64,30 +72,29 @@ namespace Nevnet.Sitecore.Migration.Source
             if (!File.Exists(normalizedIndexPath))
                 throw new FileNotFoundException($"Source index file not found: {normalizedIndexPath}");
 
-            using (var stream = File.Open(normalizedIndexPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            var buffer = await ReadAllBytesAsync(normalizedIndexPath, cancellationToken).ConfigureAwait(false);
+            using var stream = new MemoryStream(buffer, writable: false);
+            var header = Serializer.DeserializeWithLengthPrefix<SourceIndexHeader>(stream, PrefixStyle.Base128);
+            if (header == null)
+                throw new InvalidDataException("The source index file is empty.");
+
+            if (header.SchemaVersion != SourceIndexHeader.CurrentSchemaVersion)
+                throw new InvalidDataException($"Unsupported source index schema version: {header.SchemaVersion}");
+
+            var records = new List<SourceIndexRecord>();
+            while (true)
             {
-                var header = Serializer.DeserializeWithLengthPrefix<SourceIndexHeader>(stream, PrefixStyle.Base128);
-                if (header == null)
-                    throw new InvalidDataException("The source index file is empty.");
+                var record = Serializer.DeserializeWithLengthPrefix<SourceIndexRecord>(stream, PrefixStyle.Base128);
+                if (record == null)
+                    break;
 
-                if (header.SchemaVersion != SourceIndexHeader.CurrentSchemaVersion)
-                    throw new InvalidDataException($"Unsupported source index schema version: {header.SchemaVersion}");
-
-                var records = new List<SourceIndexRecord>();
-                while (true)
-                {
-                    var record = Serializer.DeserializeWithLengthPrefix<SourceIndexRecord>(stream, PrefixStyle.Base128);
-                    if (record == null)
-                        break;
-
-                    records.Add(record);
-                }
-
-                return new YamlSourceRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records);
+                records.Add(record);
             }
+
+            return new YamlSourceRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records);
         }
 
-        public string SaveIndex(string indexFilePath)
+        public async Task<string> SaveIndexAsync(string indexFilePath, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(indexFilePath))
                 throw new ArgumentException("An index file path is required.", nameof(indexFilePath));
@@ -97,7 +104,7 @@ namespace Nevnet.Sitecore.Migration.Source
             if (!string.IsNullOrWhiteSpace(directory))
                 Directory.CreateDirectory(directory);
 
-            using (var stream = File.Open(normalizedIndexPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var stream = new MemoryStream())
             {
                 Serializer.SerializeWithLengthPrefix(stream, new SourceIndexHeader
                 {
@@ -118,79 +125,85 @@ namespace Nevnet.Sitecore.Migration.Source
                         FilePath = record.FilePath
                     }, PrefixStyle.Base128);
                 }
+
+                await WriteAllBytesAsync(normalizedIndexPath, stream.ToArray(), cancellationToken).ConfigureAwait(false);
             }
 
             return normalizedIndexPath;
         }
 
-        public SourceItem GetById(Guid id, IPathContext context)
+        public Task<SourceItem> GetByIdAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default)
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
             if (!byId.TryGetValue(id, out var record))
-                return null;
+                return Task.FromResult<SourceItem>(null);
 
-            return CreateSourceItem(record, context);
+            return Task.FromResult(CreateSourceItem(record, context));
         }
 
-        public SourceItem GetByPath(string path, IPathContext context)
+        public Task<SourceItem> GetByPathAsync(string path, IPathContext context, CancellationToken cancellationToken = default)
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
             if (string.IsNullOrWhiteSpace(path))
-                return null;
+                return Task.FromResult<SourceItem>(null);
 
-            return byPath.TryGetValue(path, out var id) ? GetById(id, context) : null;
+            return byPath.TryGetValue(path, out var id) ? GetByIdAsync(id, context, cancellationToken) : Task.FromResult<SourceItem>(null);
         }
 
-        public IEnumerable<SourceItem> GetChildren(Guid parentId, IPathContext context)
+        public async Task<IReadOnlyList<SourceItem>> GetChildrenAsync(Guid parentId, IPathContext context, CancellationToken cancellationToken = default)
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
             if (!childrenByParentId.TryGetValue(parentId, out var children))
-                yield break;
+                return Array.Empty<SourceItem>();
 
+            var result = new List<SourceItem>();
             foreach (var childId in children)
             {
-                var item = GetById(childId, context);
+                var item = await GetByIdAsync(childId, context, cancellationToken).ConfigureAwait(false);
                 if (item != null)
-                    yield return item;
+                    result.Add(item);
             }
+
+            return result;
         }
 
-        public IEnumerable<SourceItem> EnumerateScope(string rootPath, ScopeKind scope, IPathContext executionContext)
+        public async Task<IReadOnlyList<SourceItem>> EnumerateScopeAsync(string rootPath, ScopeKind scope, IPathContext executionContext, CancellationToken cancellationToken = default)
         {
             if (executionContext == null)
                 throw new ArgumentNullException(nameof(executionContext));
 
-            var root = GetByPath(rootPath, executionContext);
+            var root = await GetByPathAsync(rootPath, executionContext, cancellationToken).ConfigureAwait(false);
             if (root == null)
-                yield break;
+                return Array.Empty<SourceItem>();
 
+            var items = new List<SourceItem>();
             if (scope == ScopeKind.RootOnly)
             {
-                yield return root;
-                yield break;
+                items.Add(root);
+                return items;
             }
 
             if (scope == ScopeKind.ChildrenOnly)
             {
-                foreach (var child in GetChildren(root.Id, executionContext))
-                    yield return child;
-                yield break;
+                items.AddRange(await GetChildrenAsync(root.Id, executionContext, cancellationToken).ConfigureAwait(false));
+                return items;
             }
 
             if (scope == ScopeKind.RootAndDescendants)
-                yield return root;
+                items.Add(root);
 
-            foreach (var descendant in EnumerateDescendants(root.Id, executionContext))
-                yield return descendant;
+            items.AddRange(await EnumerateDescendantsAsync(root.Id, executionContext, cancellationToken).ConfigureAwait(false));
+
+            return items;
         }
 
-        public FieldContainer GetFields(Guid id, IPathContext context)
+        public async Task<FieldContainer> GetFieldsAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default)
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
@@ -198,33 +211,58 @@ namespace Nevnet.Sitecore.Migration.Source
             if (!byId.TryGetValue(id, out var record))
                 return new FieldContainer();
 
-            return context.GetOrAddFields(id, () =>
+            return await context.GetOrAddFieldsAsync(id, async () =>
             {
-                var parsed = parser.Parse(record.FilePath);
+                var parsed = await parser.ParseAsync(record.FilePath).ConfigureAwait(false);
+
                 return ConvertToFieldContainer(parsed);
-            });
+            }, cancellationToken).ConfigureAwait(false);
         }
 
-        public string GetTemplateName(Guid templateId)
+        public Task<string> GetTemplateNameAsync(Guid templateId, CancellationToken cancellationToken = default)
         {
-            return templateNamesById.TryGetValue(templateId, out var templateName) ? templateName : string.Empty;
+            return Task.FromResult(templateNamesById.TryGetValue(templateId, out var templateName) ? templateName : string.Empty);
         }
 
-        private void IndexFiles(IEnumerable<string> files)
+        private async Task IndexFilesAsync(IEnumerable<string> files, CancellationToken cancellationToken = default)
         {
-            foreach (var file in files)
+            var parsedItems = new List<ParsedYamlItem>();
+            var degreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount, 8));
+            using (var throttler = new SemaphoreSlim(degreeOfParallelism))
             {
-                var parsed = parser.ParseHeader(file);
-                if (parsed == null || parsed.Id == Guid.Empty)
-                    continue;
+                var tasks = files.Select(async file =>
+                {
+                    await throttler.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        return await parser.ParseHeaderAsync(file).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        throttler.Release();
+                    }
+                }).ToArray();
 
+                foreach (var parsed in await Task.WhenAll(tasks).ConfigureAwait(false))
+                {
+                    if (parsed == null || parsed.Id == Guid.Empty)
+                        continue;
+
+                    parsedItems.Add(parsed);
+                }
+            }
+
+            foreach (var parsed in parsedItems.OrderBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
+                                           .ThenBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase))
+            {
                 AddIndexedRecord(new IndexedSourceItem(
                     parsed.Id,
                     parsed.ParentId,
                     parsed.TemplateId,
                     parsed.Name,
                     parsed.Path,
-                    file));
+                    parsed.FilePath));
             }
         }
 
@@ -264,34 +302,35 @@ namespace Nevnet.Sitecore.Migration.Source
                 list.Add(record.Id);
             }
 
-            if (record.Path.StartsWith("/sitecore/templates", StringComparison.OrdinalIgnoreCase))
+            if (record.Path.StartsWith("/sitecore/templates", StringComparison.OrdinalIgnoreCase) &&
+                record.TemplateId == TemplateTemplateId)
                 templateNamesById[record.Id] = record.Name;
         }
 
-        private IEnumerable<SourceItem> EnumerateDescendants(Guid rootId, IPathContext context)
+        private async Task<IReadOnlyList<SourceItem>> EnumerateDescendantsAsync(Guid rootId, IPathContext context, CancellationToken cancellationToken = default)
         {
+            var results = new List<SourceItem>();
             var stack = new Stack<Guid>();
             if (childrenByParentId.TryGetValue(rootId, out var children))
-            {
                 foreach (var childId in children)
                     stack.Push(childId);
-            }
 
             while (stack.Count > 0)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var currentId = stack.Pop();
-                var item = GetById(currentId, context);
+                var item = await GetByIdAsync(currentId, context, cancellationToken).ConfigureAwait(false);
                 if (item == null)
                     continue;
 
-                yield return item;
+                results.Add(item);
 
                 if (childrenByParentId.TryGetValue(currentId, out var childIds))
-                {
                     foreach (var childId in childIds)
                         stack.Push(childId);
-                }
             }
+
+            return results;
         }
 
         private SourceItem CreateSourceItem(IndexedSourceItem record, IPathContext context)
@@ -338,11 +377,36 @@ namespace Nevnet.Sitecore.Migration.Source
             if (string.IsNullOrWhiteSpace(path))
                 return path;
 
-            var rooted = Path.IsPathRooted(path)
-                ? path
-                : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, path);
+            var rooted = Path.IsPathRooted(path) ? path : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, path);
 
             return Path.GetFullPath(rooted);
+        }
+
+        private static YamlSourceRepository CreateFileSystemRepository(string rootPath, string databaseName)
+        {
+            if (string.IsNullOrWhiteSpace(rootPath))
+                throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
+
+            var normalizedRoot = NormalizePath(rootPath);
+            if (!Directory.Exists(normalizedRoot))
+                throw new DirectoryNotFoundException($"Source YAML root not found: {normalizedRoot}");
+
+            return new YamlSourceRepository(databaseName ?? string.Empty, normalizedRoot);
+        }
+
+        private static async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken)
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true);
+            using var memory = new MemoryStream();
+            await file.CopyToAsync(memory, 81920, cancellationToken).ConfigureAwait(false);
+
+            return memory.ToArray();
+        }
+
+        private static async Task WriteAllBytesAsync(string path, byte[] buffer, CancellationToken cancellationToken)
+        {
+            using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true);
+            await file.WriteAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
         }
 
         internal sealed class IndexedSourceItem

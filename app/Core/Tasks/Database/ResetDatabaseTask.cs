@@ -1,8 +1,7 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.SqlServer.Dac;
 using System;
 using System.Data.SqlClient;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Nevnet.Sitecore.Migration.Tasks
@@ -16,7 +15,7 @@ namespace Nevnet.Sitecore.Migration.Tasks
             this.logger = logger;
         }
 
-        public async Task Run(string dbName, string user, string password, string dacpacPath, string dbConnectionString, bool dbUserOverwrite)
+        public async Task RunAsync(string dbName, string user, string password, string dacpacPath, string dbConnectionString, bool dbUserOverwrite)
         {
             logger?.LogInformation("Resetting target database...");
 
@@ -24,7 +23,7 @@ namespace Nevnet.Sitecore.Migration.Tasks
             logger?.LogInformation("Dropping database '{DbName}' if it exists.", dbName);
             using (var connection = new SqlConnection(dbConnectionString))
             {
-                await connection.OpenAsync();
+                await connection.OpenAsync().ConfigureAwait(false);
                 using (var command = connection.CreateCommand())
                 {
                     command.CommandText = $@"
@@ -35,7 +34,7 @@ ALTER DATABASE [{dbName}] SET AUTO_UPDATE_STATISTICS_ASYNC OFF
 ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE
 DROP DATABASE [{dbName}]
 END";
-                    await command.ExecuteNonQueryAsync();
+                    await command.ExecuteNonQueryAsync().ConfigureAwait(false);
                 }
             }
             logger?.LogInformation("Dropped database '{DbName}' if it existed.", dbName);
@@ -56,7 +55,7 @@ END";
             logger?.LogInformation("Creating user '{User}' in '{DbName}'.", user, dbName);
             using (var connection = new SqlConnection(dbConnectionString))
             {
-                await connection.OpenAsync();
+                await connection.OpenAsync().ConfigureAwait(false);
 
                 // 1. Enable contained database authentication if needed
                 using (var cmd = connection.CreateCommand())
@@ -68,14 +67,14 @@ BEGIN
     EXEC sp_configure 'contained database authentication', 1;
     RECONFIGURE;
 END";
-                    await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
                 }
 
                 // 2. Set containment to partial
                 using (var cmd = connection.CreateCommand())
                 {
                     cmd.CommandText = $"ALTER DATABASE [{dbName}] SET containment = partial;";
-                    cmd.ExecuteNonQuery();
+                    await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
                 }
 
                 // 3. Wait for containment to be applied
@@ -95,7 +94,7 @@ END";
                             }
                         }
                     }
-                    Thread.Sleep(500);
+                    await Task.Delay(500).ConfigureAwait(false);
                 }
                 if (!isContained)
                     throw new Exception("Containment level was not set to partial in time.");
@@ -123,7 +122,7 @@ IF IS_ROLEMEMBER('db_datareader', '{user}') = 0
 IF IS_ROLEMEMBER('db_datawriter', '{user}') = 0
     EXEC sp_addrolemember 'db_datawriter', [{user}];
 GRANT EXECUTE TO [{user}];";
-                    await cmd.ExecuteNonQueryAsync();
+                    await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
                 }
             }
 

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Source
@@ -35,34 +37,49 @@ namespace Nevnet.Sitecore.Migration.Source
         public Guid Id { get; }
         public Guid ParentId { get; }
         public Guid TemplateId { get; }
-        public string TemplateName => repository.GetTemplateName(TemplateId);
         public string Name { get; }
         public string Path { get; }
         public string FilePath { get; }
         public string Database => repository.DatabaseName;
 
-        public SourceItem Parent => repository.GetById(ParentId, context);
-        public IEnumerable<SourceItem> Children => repository.GetChildren(Id, context);
-        public FieldContainer Fields => repository.GetFields(Id, context);
-
-        public FieldContainer GetFields(string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false)
+        public Task<string> TemplateNameAsync(CancellationToken cancellationToken = default)
         {
-            return SourceItemExtensions.GetFields(this, fieldNames, renameFields, includeStandardValues);
+            return repository.GetTemplateNameAsync(TemplateId, cancellationToken);
         }
 
-        public string GetFieldValue(string fieldName, int? version = null, string language = null)
+        public Task<SourceItem> ParentAsync(CancellationToken cancellationToken = default)
         {
-            return SourceItemExtensions.GetFieldValue(this, fieldName, version, language);
+            return repository.GetByIdAsync(ParentId, context, cancellationToken);
         }
 
-        public IEnumerable<Guid> GetReferenceIds(string fieldName, int? version = null, string language = null)
+        public Task<IReadOnlyList<SourceItem>> ChildrenAsync(CancellationToken cancellationToken = default)
         {
-            return SourceItemExtensions.GetReferenceIds(this, fieldName, version, language);
+            return repository.GetChildrenAsync(Id, context, cancellationToken);
         }
 
-        public SourceItem GetReference(string fieldName, int? version = null, string language = null)
+        public Task<FieldContainer> GetFieldsAsync(CancellationToken cancellationToken = default)
         {
-            return SourceItemExtensions.GetReference(this, fieldName, version, language);
+            return repository.GetFieldsAsync(Id, context, cancellationToken);
+        }
+
+        public Task<FieldContainer> GetFieldsAsync(string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false, CancellationToken cancellationToken = default)
+        {
+            return SourceItemExtensions.GetFieldsAsync(this, fieldNames, renameFields, includeStandardValues, cancellationToken);
+        }
+
+        public Task<string> GetFieldValueAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
+        {
+            return SourceItemExtensions.GetFieldValueAsync(this, fieldName, version, language, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<Guid>> GetReferenceIdsAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
+        {
+            return SourceItemExtensions.GetReferenceIdsAsync(this, fieldName, version, language, cancellationToken);
+        }
+
+        public Task<SourceItem> GetReferenceAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
+        {
+            return SourceItemExtensions.GetReferenceAsync(this, fieldName, version, language, cancellationToken);
         }
 
         public override string ToString()

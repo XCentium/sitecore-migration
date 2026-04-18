@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
@@ -131,6 +132,16 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return this;
 
             operations.Add(container => RenameFields(container, renameMap));
+            return this;
+        }
+
+        public FieldContainerProjectionBuilder WithDownloadHost(string downloadHost)
+        {
+            var normalized = NormalizeDownloadHost(downloadHost);
+            if (string.IsNullOrWhiteSpace(normalized))
+                return this;
+
+            operations.Add(container => ApplyDownloadHost(container, normalized));
             return this;
         }
 
@@ -397,5 +408,100 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 ? parsed
                 : int.MinValue;
         }
+
+        private static void ApplyDownloadHost(FieldContainer container, string downloadHost)
+        {
+            if (container == null || string.IsNullOrWhiteSpace(downloadHost))
+                return;
+
+            if (container.Shared != null)
+            {
+                foreach (var key in container.Shared.Keys.ToList())
+                    container.Shared[key] = RewriteDownloadHost(container.Shared[key], downloadHost);
+            }
+
+            if (container.Unversioned != null)
+            {
+                foreach (var lang in container.Unversioned.Keys.ToList())
+                {
+                    foreach (var field in container.Unversioned[lang].Keys.ToList())
+                        container.Unversioned[lang][field] = RewriteDownloadHost(container.Unversioned[lang][field], downloadHost);
+                }
+            }
+
+            if (container.Versioned != null)
+            {
+                foreach (var lang in container.Versioned.Keys.ToList())
+                {
+                    foreach (var version in container.Versioned[lang].Keys.ToList())
+                    {
+                        foreach (var field in container.Versioned[lang][version].Keys.ToList())
+                            container.Versioned[lang][version][field] = RewriteDownloadHost(container.Versioned[lang][version][field], downloadHost);
+                    }
+                }
+            }
+        }
+
+        private static string RewriteDownloadHost(string value, string downloadHost)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return value;
+
+            if (Uri.TryCreate(value, UriKind.Absolute, out _))
+                return value;
+
+            if (IsMediaPath(value))
+                return $"{downloadHost.TrimEnd('/')}/{value.TrimStart('~', '/')}";
+
+            return RewriteEmbeddedMediaUrls(value, downloadHost);
+        }
+
+        private static bool IsMediaPath(string value)
+        {
+            var normalized = value.Trim();
+            return normalized.StartsWith("~/", StringComparison.OrdinalIgnoreCase)
+                || normalized.StartsWith("/-/media/", StringComparison.OrdinalIgnoreCase)
+                || normalized.StartsWith("/media/", StringComparison.OrdinalIgnoreCase)
+                || normalized.IndexOf("/-/media/", StringComparison.OrdinalIgnoreCase) >= 0
+                || normalized.IndexOf("/media/", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static string RewriteEmbeddedMediaUrls(string value, string downloadHost)
+        {
+            if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(downloadHost))
+                return value;
+
+            if (value.IndexOf('<') < 0 || value.IndexOf('>') < 0)
+                return value;
+
+            return EmbeddedMediaUrlPattern.Replace(value, match =>
+            {
+                var url = match.Groups["url"].Value;
+                if (!IsMediaPath(url) || Uri.TryCreate(url, UriKind.Absolute, out _))
+                    return match.Value;
+
+                var rewritten = $"{downloadHost.TrimEnd('/')}/{url.TrimStart('~', '/')}";
+                return $"{match.Groups["attr"].Value}={match.Groups["quote"].Value}{rewritten}{match.Groups["quote"].Value}";
+            });
+        }
+
+        private static string NormalizeDownloadHost(string downloadHost)
+        {
+            if (string.IsNullOrWhiteSpace(downloadHost))
+                return null;
+
+            var trimmed = downloadHost.Trim().TrimEnd('/');
+            if (Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+                return trimmed;
+
+            if (trimmed.Contains("://"))
+                return trimmed;
+
+            return $"https://{trimmed.TrimStart('/')}";
+        }
+
+        private static readonly Regex EmbeddedMediaUrlPattern = new Regex(
+            @"(?<attr>\b(?:src|href|mediaurl))=(?<quote>[""'])(?<url>[^""']+)\k<quote>",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
     }
 }

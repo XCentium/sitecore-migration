@@ -30,13 +30,15 @@
   <ItemGroup>
     <Compile Include="Instructions\FieldContainer.cs" />
     <Compile Include="Instructions\FieldContainerProjectionBuilder.cs" />
+    <Compile Include="Plugins\MigrationEntryAttribute.cs" />
+    <Compile Include="Plugins\MigrationPluginInvoker.cs" />
     <Compile Include="Instructions\IPathContext.cs" />
     <Compile Include="Instructions\InstructionGenerator.cs" />
     <Compile Include="Instructions\ItemInstruction.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="Source\ISourceRepositoryFactory.cs" />
     <Compile Include="Source\ISourceRepository.cs" />
     <Compile Include="Source\IIndexableSourceRepository.cs" />
+    <Compile Include="Source\ISourceRepositoryProvider.cs" />
     <Compile Include="Source\ScopeKind.cs" />
     <Compile Include="Source\SourceItem.cs" />
     <Compile Include="Source\SourceItemExtensions.cs" />

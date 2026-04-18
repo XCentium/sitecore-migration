@@ -1,33 +1,35 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
-namespace Nevnet.Sitecore.Migration.Source
+namespace Nevnet.Sitecore.Migration.Yaml.Source
 {
     internal sealed class YamlSourceParser
     {
-        public ParsedYamlItem ParseHeader(string filePath)
+        public async Task<ParsedYamlItem> ParseHeaderAsync(string filePath)
         {
-            using (var stream = File.OpenText(filePath))
+            using (var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true))
+            using (var reader = new StreamReader(file))
             {
-                var reader = new LineCursor(stream);
+                var cursor = await LineCursor.CreateAsync(reader).ConfigureAwait(false);
                 var item = new ParsedYamlItem { FilePath = filePath };
 
-                while (!reader.End)
+                while (!cursor.End)
                 {
-                    reader.SkipBlankAndDocumentMarkers();
-                    if (reader.End)
+                    await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                    if (cursor.End)
                         break;
 
-                    var line = reader.Current;
+                    var line = cursor.Current;
                     if (line == null)
                         break;
 
                     if (Indent(line) != 0)
                     {
-                        reader.Advance();
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
                         continue;
                     }
 
@@ -52,33 +54,34 @@ namespace Nevnet.Sitecore.Migration.Source
                             return FinalizeHeader(item, filePath);
                     }
 
-                    reader.Advance();
+                    await cursor.AdvanceAsync().ConfigureAwait(false);
                 }
             }
 
             return FinalizeHeader(new ParsedYamlItem { FilePath = filePath }, filePath);
         }
 
-        public ParsedYamlItem Parse(string filePath)
+        public async Task<ParsedYamlItem> ParseAsync(string filePath)
         {
-            using (var stream = File.OpenText(filePath))
+            using (var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true))
+            using (var reader = new StreamReader(file))
             {
-                var reader = new LineCursor(stream);
+                var cursor = await LineCursor.CreateAsync(reader).ConfigureAwait(false);
                 var item = new ParsedYamlItem { FilePath = filePath };
 
-                while (!reader.End)
+                while (!cursor.End)
                 {
-                    reader.SkipBlankAndDocumentMarkers();
-                    if (reader.End)
+                    await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                    if (cursor.End)
                         break;
 
-                    var line = reader.Current;
+                    var line = cursor.Current;
                     if (line == null)
                         break;
 
                     if (Indent(line) != 0)
                     {
-                        reader.Advance();
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
                         continue;
                     }
 
@@ -87,31 +90,31 @@ namespace Nevnet.Sitecore.Migration.Source
                     {
                         case "ID":
                             item.Id = ParseGuid(value);
-                            reader.Advance();
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
                             break;
                         case "Parent":
                             item.ParentId = ParseGuid(value);
-                            reader.Advance();
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
                             break;
                         case "Template":
                             item.TemplateId = ParseGuid(value);
-                            reader.Advance();
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
                             break;
                         case "Path":
                             item.Path = Unquote(value);
                             item.Name = GetLeafName(item.Path, filePath);
-                            reader.Advance();
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
                             break;
                         case "SharedFields":
-                            reader.Advance();
-                            item.SharedFields = ParseFields(reader, 0);
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
+                            item.SharedFields = await ParseFieldsAsync(cursor, 0).ConfigureAwait(false);
                             break;
                         case "Languages":
-                            reader.Advance();
-                            item.Languages = ParseLanguages(reader, 0);
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
+                            item.Languages = await ParseLanguagesAsync(cursor, 0).ConfigureAwait(false);
                             break;
                         default:
-                            reader.Advance();
+                            await cursor.AdvanceAsync().ConfigureAwait(false);
                             break;
                     }
                 }
@@ -128,12 +131,12 @@ namespace Nevnet.Sitecore.Migration.Source
             return item;
         }
 
-        private static List<ParsedYamlField> ParseFields(LineCursor reader, int listIndent)
+        private static async Task<List<ParsedYamlField>> ParseFieldsAsync(LineCursor reader, int listIndent)
         {
             var fields = new List<ParsedYamlField>();
             while (!reader.End)
             {
-                reader.SkipBlankAndDocumentMarkers();
+                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
                 if (reader.End)
                     break;
 
@@ -141,13 +144,13 @@ namespace Nevnet.Sitecore.Migration.Source
                 if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
                     break;
 
-                fields.Add(ParseFieldItem(reader, listIndent));
+                fields.Add(await ParseFieldItemAsync(reader, listIndent).ConfigureAwait(false));
             }
 
             return fields;
         }
 
-        private static ParsedYamlField ParseFieldItem(LineCursor reader, int itemIndent)
+        private static async Task<ParsedYamlField> ParseFieldItemAsync(LineCursor reader, int itemIndent)
         {
             var field = new ParsedYamlField();
             var line = reader.Current.TrimStart();
@@ -155,14 +158,14 @@ namespace Nevnet.Sitecore.Migration.Source
             if (!string.IsNullOrWhiteSpace(afterDash))
             {
                 var (key, value) = SplitKeyValue(afterDash);
-                ApplyFieldValue(field, key, value, reader, itemIndent);
+                await ApplyFieldValueAsync(field, key, value, reader, itemIndent).ConfigureAwait(false);
             }
 
-            reader.Advance();
+            await reader.AdvanceAsync().ConfigureAwait(false);
 
             while (!reader.End)
             {
-                reader.SkipBlankAndDocumentMarkers();
+                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
                 if (reader.End)
                     break;
 
@@ -171,15 +174,15 @@ namespace Nevnet.Sitecore.Migration.Source
                     break;
 
                 var (key, value) = SplitKeyValue(next);
-                var consumed = ApplyFieldValue(field, key, value, reader, Indent(next));
+                var consumed = await ApplyFieldValueAsync(field, key, value, reader, Indent(next)).ConfigureAwait(false);
                 if (!consumed)
-                    reader.Advance();
+                    await reader.AdvanceAsync().ConfigureAwait(false);
             }
 
             return field;
         }
 
-        private static bool ApplyFieldValue(ParsedYamlField field, string key, string value, LineCursor reader, int currentIndent)
+        private static async Task<bool> ApplyFieldValueAsync(ParsedYamlField field, string key, string value, LineCursor reader, int currentIndent)
         {
             switch (key)
             {
@@ -190,19 +193,19 @@ namespace Nevnet.Sitecore.Migration.Source
                     field.Hint = Unquote(value);
                     return false;
                 case "Value":
-                    field.Value = value == "|" ? ReadBlockScalar(reader, currentIndent) : Unquote(value);
+                    field.Value = value == "|" ? await ReadBlockScalarAsync(reader, currentIndent).ConfigureAwait(false) : Unquote(value);
                     return value == "|";
             }
 
             return false;
         }
 
-        private static List<ParsedYamlLanguage> ParseLanguages(LineCursor reader, int listIndent)
+        private static async Task<List<ParsedYamlLanguage>> ParseLanguagesAsync(LineCursor reader, int listIndent)
         {
             var languages = new List<ParsedYamlLanguage>();
             while (!reader.End)
             {
-                reader.SkipBlankAndDocumentMarkers();
+                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
                 if (reader.End)
                     break;
 
@@ -210,13 +213,13 @@ namespace Nevnet.Sitecore.Migration.Source
                 if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
                     break;
 
-                languages.Add(ParseLanguageItem(reader, listIndent));
+                languages.Add(await ParseLanguageItemAsync(reader, listIndent).ConfigureAwait(false));
             }
 
             return languages;
         }
 
-        private static ParsedYamlLanguage ParseLanguageItem(LineCursor reader, int itemIndent)
+        private static async Task<ParsedYamlLanguage> ParseLanguageItemAsync(LineCursor reader, int itemIndent)
         {
             var language = new ParsedYamlLanguage();
             var line = reader.Current.TrimStart();
@@ -228,11 +231,11 @@ namespace Nevnet.Sitecore.Migration.Source
                     language.Language = Unquote(value);
             }
 
-            reader.Advance();
+            await reader.AdvanceAsync().ConfigureAwait(false);
 
             while (!reader.End)
             {
-                reader.SkipBlankAndDocumentMarkers();
+                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
                 if (reader.End)
                     break;
 
@@ -245,29 +248,29 @@ namespace Nevnet.Sitecore.Migration.Source
                     language.Language = Unquote(value);
                 else if (key == "Fields")
                 {
-                    reader.Advance();
-                    language.Fields = ParseFields(reader, Indent(next));
+                    await reader.AdvanceAsync().ConfigureAwait(false);
+                    language.Fields = await ParseFieldsAsync(reader, Indent(next)).ConfigureAwait(false);
                     continue;
                 }
                 else if (key == "Versions")
                 {
-                    reader.Advance();
-                    language.Versions = ParseVersions(reader, Indent(next));
+                    await reader.AdvanceAsync().ConfigureAwait(false);
+                    language.Versions = await ParseVersionsAsync(reader, Indent(next)).ConfigureAwait(false);
                     continue;
                 }
 
-                reader.Advance();
+                await reader.AdvanceAsync().ConfigureAwait(false);
             }
 
             return language;
         }
 
-        private static List<ParsedYamlVersion> ParseVersions(LineCursor reader, int listIndent)
+        private static async Task<List<ParsedYamlVersion>> ParseVersionsAsync(LineCursor reader, int listIndent)
         {
             var versions = new List<ParsedYamlVersion>();
             while (!reader.End)
             {
-                reader.SkipBlankAndDocumentMarkers();
+                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
                 if (reader.End)
                     break;
 
@@ -275,13 +278,13 @@ namespace Nevnet.Sitecore.Migration.Source
                 if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
                     break;
 
-                versions.Add(ParseVersionItem(reader, listIndent));
+                versions.Add(await ParseVersionItemAsync(reader, listIndent).ConfigureAwait(false));
             }
 
             return versions;
         }
 
-        private static ParsedYamlVersion ParseVersionItem(LineCursor reader, int itemIndent)
+        private static async Task<ParsedYamlVersion> ParseVersionItemAsync(LineCursor reader, int itemIndent)
         {
             var version = new ParsedYamlVersion();
             var line = reader.Current.TrimStart();
@@ -293,11 +296,11 @@ namespace Nevnet.Sitecore.Migration.Source
                     version.Version = ParseInt(value);
             }
 
-            reader.Advance();
+            await reader.AdvanceAsync().ConfigureAwait(false);
 
             while (!reader.End)
             {
-                reader.SkipBlankAndDocumentMarkers();
+                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
                 if (reader.End)
                     break;
 
@@ -310,21 +313,21 @@ namespace Nevnet.Sitecore.Migration.Source
                     version.Version = ParseInt(value);
                 else if (key == "Fields")
                 {
-                    reader.Advance();
-                    version.Fields = ParseFields(reader, Indent(next));
+                    await reader.AdvanceAsync().ConfigureAwait(false);
+                    version.Fields = await ParseFieldsAsync(reader, Indent(next)).ConfigureAwait(false);
                     continue;
                 }
 
-                reader.Advance();
+                await reader.AdvanceAsync().ConfigureAwait(false);
             }
 
             return version;
         }
 
-        private static string ReadBlockScalar(LineCursor reader, int scalarIndent)
+        private static async Task<string> ReadBlockScalarAsync(LineCursor reader, int scalarIndent)
         {
             var blockLines = new List<string>();
-            reader.Advance();
+            await reader.AdvanceAsync().ConfigureAwait(false);
 
             while (!reader.End)
             {
@@ -335,7 +338,7 @@ namespace Nevnet.Sitecore.Migration.Source
                 if (string.IsNullOrWhiteSpace(line))
                 {
                     blockLines.Add(string.Empty);
-                    reader.Advance();
+                    await reader.AdvanceAsync().ConfigureAwait(false);
                     continue;
                 }
 
@@ -344,7 +347,7 @@ namespace Nevnet.Sitecore.Migration.Source
                     break;
 
                 blockLines.Add(line.Substring(Math.Min(line.Length, scalarIndent + 2)));
-                reader.Advance();
+                await reader.AdvanceAsync().ConfigureAwait(false);
             }
 
             return string.Join(Environment.NewLine, blockLines).TrimEnd();
@@ -465,22 +468,28 @@ namespace Nevnet.Sitecore.Migration.Source
         {
             private readonly TextReader reader;
 
-            public LineCursor(TextReader reader)
+            private LineCursor(TextReader reader)
             {
                 this.reader = reader ?? throw new ArgumentNullException(nameof(reader));
-                Current = reader.ReadLine();
             }
 
             public bool End => Current == null;
             public string Current { get; private set; }
 
-            public void Advance()
+            public static async Task<LineCursor> CreateAsync(TextReader reader)
             {
-                if (!End)
-                    Current = reader.ReadLine();
+                var cursor = new LineCursor(reader);
+                cursor.Current = await reader.ReadLineAsync().ConfigureAwait(false);
+                return cursor;
             }
 
-            public void SkipBlankAndDocumentMarkers()
+            public async Task AdvanceAsync()
+            {
+                if (!End)
+                    Current = await reader.ReadLineAsync().ConfigureAwait(false);
+            }
+
+            public async Task SkipBlankAndDocumentMarkersAsync()
             {
                 while (!End)
                 {
@@ -491,7 +500,7 @@ namespace Nevnet.Sitecore.Migration.Source
                     var trimmed = line.Trim();
                     if (string.IsNullOrWhiteSpace(trimmed) || trimmed == "---")
                     {
-                        Advance();
+                        await AdvanceAsync().ConfigureAwait(false);
                         continue;
                     }
 

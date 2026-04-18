@@ -1,7 +1,7 @@
-using ProtoBuf;
+﻿using ProtoBuf;
 using System;
 
-namespace Nevnet.Sitecore.Migration.Source
+namespace Nevnet.Sitecore.Migration.Yaml.Source
 {
     [ProtoContract]
     internal sealed class SourceIndexHeader
