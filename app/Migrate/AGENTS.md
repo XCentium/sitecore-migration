@@ -1,0 +1,53 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+Source lives in four project folders under `app`:
+- `Abstractions` for the public plugin SDK and source contracts.
+- `Core` for the runtime builder, instruction serialization, and host-agnostic task handlers.
+- `Yaml` for the YAML-backed source repository and index builder.
+- `Cli` for the console host and command wiring.
+
+The active build is `Migrate.exe` for `generate-instructions` and `build-index`. Keep notes and parity references in `Notes` so they stay near the active code but out of the executable surface.
+
+## Build, Test, and Development Commands
+- `dotnet restore ..\Nevnet.Sitecore.Migration.sln` restores packages from `nuget.org`.
+- `dotnet build ..\Nevnet.Sitecore.Migration.sln -c Debug` compiles the solution and regenerates `Cli\bin\Debug\net481\Migrate.exe` and `Cli\bin\Debug\net8.0\Migrate.dll`.
+- `dotnet publish .\Cli\Nevnet.Sitecore.Migration.Cli.csproj -c Release -f net481` produces `Cli\bin\Release\net481\publish\`.
+- `dotnet publish .\Cli\Nevnet.Sitecore.Migration.Cli.csproj -c Release -f net8.0` produces `Cli\bin\Release\net8.0\win-x64\publish\`.
+- Visual Studio publish profiles live in `Cli\Properties\PublishProfiles\`; the `net8.0` profile is framework-dependent single-file.
+- `dotnet build ..\Nevnet.Sitecore.Migration.sln -c Release` produces the Release output under the `Cli` project folder.
+- `Migrate.exe` runs the source-driven CLI; pass the required command-line arguments for the selected command before executing it.
+- `--provider` defaults to `yaml` for the source-driven commands. The CLI selects a provider-neutral source adapter by name instead of binding directly to YAML creation code.
+- `--download-host` is a path-scoped default for media/blob URL projection. Custom generator code can override it with `WithDownloadHost(...)` on the current path.
+- `--plugin-assembly` and `--entry-point` are the extension hooks for custom generator methods that receive `IMigrationBuilder`. If `--plugin-assembly` is omitted, the CLI checks already-loaded AppDomain assemblies and then a local `plugins` folder for attributed entry points.
+- The repo includes `app/Migrate/Tests` as a sample plugin-style assembly that references `Nevnet.Sitecore.Migration` and uses `[MigrationEntry]`.
+- The source repositories are async all the way. YAML targets `netstandard2.0` and uses async file streams for reads and writes; avoid adding sync file I/O back into the provider layer.
+- The current ship target is multi-targeted `net481;net8.0`; keep the public plugin SDK isolated in `Abstractions`.
+
+## Coding Style & Naming Conventions
+Use four-space indentation and braces on their own lines to match the existing code. Prefer `PascalCase` for public types and methods, `camelCase` for locals, and keep async entry points returning `Task`. Use `var` when the inferred type is obvious. Keep `using` directives sorted alphabetically. Prefer async end-to-end provider access and avoid new sync repository/file APIs.
+
+Keep text files in this repository using CRLF line endings unless a file is already explicitly LF-only for a good reason. When editing or creating files, preserve the repo's `.gitattributes` setting (`eol=crlf`) and avoid introducing mixed endings.
+
+## Testing Guidelines
+We do not yet ship automated tests; validate changes by running the command that exercises the code path and reviewing generated artifacts. Document manual test steps in the PR. When adding automated coverage, follow the `*Tests` naming convention and add the project to the solution.
+
+## Commit & Pull Request Guidelines
+Use short imperative commit messages such as `Instructions: add index cache`. Each PR should link the related ticket, describe the motivation, call out any command-line prerequisites, and mention how to validate the change locally.
+
+## Configuration & Security Tips
+Pass secrets and environment-specific values on the command line or through your own wrapper script, and keep them out of source control. The current source set is the folder passed to `--source`, typically `./items`. The source-driven commands accept `--provider` / `-p`; `yaml` is the default and only implemented provider today. Ignore `.module.json` files unless a task explicitly requires them. The Release publish artifacts currently live under `Cli\bin\Release\`. Keep `Nevnet.Sitecore.Migration` as the only referenceable plugin SDK for external authors.
+
+# For Codex
+
+## Read these first
+./README.md
+./V2-Refactor-Plan.md
+
+## How to use this context
+- Treat the above docs as authoritative background.
+- When proposing changes, reference sections by file + heading.
+- Do not retarget .NET or add packages unless explicitly asked.
+- Prefer diffs over direct writes unless asked to edit files.
+- The current source set is the folder passed to `--source`.
+- Ignore `.module.json` files unless a task explicitly requires them.

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Nevnet.Sitecore.Migration</RootNamespace>
+    <AssemblyName>Nevnet.Sitecore.Migration</AssemblyName>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Deterministic>true</Deterministic>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="10.0.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Core\Instructions\FieldContainer.cs" Link="Instructions\FieldContainer.cs" />
+    <Compile Include="..\Core\Instructions\FieldContainerProjectionBuilder.cs" Link="Instructions\FieldContainerProjectionBuilder.cs" />
+    <Compile Include="..\Core\Instructions\IPathContext.cs" Link="Instructions\IPathContext.cs" />
+    <Compile Include="..\Core\Instructions\InstructionBuilderContracts.cs" Link="Instructions\InstructionBuilderContracts.cs" />
+    <Compile Include="..\Core\Plugins\MigrationEntryAttribute.cs" Link="Plugins\MigrationEntryAttribute.cs" />
+    <Compile Include="..\Core\Source\IIndexableSourceRepository.cs" Link="Source\IIndexableSourceRepository.cs" />
+    <Compile Include="..\Core\Source\IInstruction.cs" Link="Instructions\IInstruction.cs" />
+    <Compile Include="..\Core\Source\ISourceItem.cs" Link="Source\ISourceItem.cs" />
+    <Compile Include="..\Core\Source\ISourceRepository.cs" Link="Source\ISourceRepository.cs" />
+    <Compile Include="..\Core\Source\ISourceRepositoryProvider.cs" Link="Source\ISourceRepositoryProvider.cs" />
+    <Compile Include="..\Core\Source\ScopeKind.cs" Link="Source\ScopeKind.cs" />
+    <Compile Include="..\Core\Source\SourceItemExtensions.cs" Link="Source\SourceItemExtensions.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+</Project>

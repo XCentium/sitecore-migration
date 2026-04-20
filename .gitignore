@@ -3,5 +3,6 @@
 .idea/
 .sitecore
 .dotnetcli/
+.dotnet-home/
 
 items

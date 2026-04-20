@@ -2,21 +2,37 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35931.197
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration", "Core\Nevnet.Sitecore.Migration.csproj", "{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration", "Migrate\Core\Nevnet.Sitecore.Migration.csproj", "{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Yaml", "Yaml\Nevnet.Sitecore.Migration.Yaml.csproj", "{5CE3488F-E971-4927-B73C-42AAA8434263}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Abstractions", "Migrate\Abstractions\Nevnet.Sitecore.Migration.Abstractions.csproj", "{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Cli", "Cli\Nevnet.Sitecore.Migration.Cli.csproj", "{A3975BA9-01A7-4BD7-8137-1CE5CC56EAC6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Yaml", "Migrate\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj", "{5CE3488F-E971-4927-B73C-42AAA8434263}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Tests", "Tests\Nevnet.Sitecore.Migration.Tests.csproj", "{31D2D2C9-8F3A-4B6A-9B9F-4D7B63D6C0C1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Cli", "Migrate\Cli\Nevnet.Sitecore.Migration.Cli.csproj", "{A3975BA9-01A7-4BD7-8137-1CE5CC56EAC6}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Files", "Solution Files", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Restore", "Restore\Core\Nevnet.Sitecore.Restore.csproj", "{B2ED3E7A-7C77-4A4D-AB26-7F4A4E3A6A43}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Restore.Cli", "Restore\Cli\Nevnet.Sitecore.Restore.Cli.csproj", "{D0BDA8AD-2A5A-40C2-98E9-A4F4E9E7D1E6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Tests", "Migrate\Tests\Nevnet.Sitecore.Migration.Tests.csproj", "{31D2D2C9-8F3A-4B6A-9B9F-4D7B63D6C0C1}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Migrate", "Migrate", "{18266E0B-4D33-4174-8298-E96F506741E7}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Database", "Database", "{0F4A816C-D91C-4523-95B3-F39FC0C7B663}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Files", "Solution Files", "{1758D3BC-8F30-4656-9F51-9559FAD70DE7}"
 	ProjectSection(SolutionItems) = preProject
-		AGENTS.md = AGENTS.md
+		Migrate\AGENTS.md = Migrate\AGENTS.md
 		..\items\migration.module.json = ..\items\migration.module.json
-		README.md = README.md
+		Migrate\README.md = Migrate\README.md
 		..\sitecore.json = ..\sitecore.json
-		YamlSample.yml = YamlSample.yml
+		Migrate\YamlSample.yml = Migrate\YamlSample.yml
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Files", "Solution Files", "{F4280F91-8E5D-4834-AF29-5F4A90CEBDF3}"
+	ProjectSection(SolutionItems) = preProject
+		Restore\AGENTS.md = Restore\AGENTS.md
+		Restore\README.md = Restore\README.md
 	EndProjectSection
 EndProject
 Global
@@ -29,6 +45,10 @@ Global
 		{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}.Release|Any CPU.Build.0 = Release|Any CPU
 		{5CE3488F-E971-4927-B73C-42AAA8434263}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{5CE3488F-E971-4927-B73C-42AAA8434263}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5CE3488F-E971-4927-B73C-42AAA8434263}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -37,6 +57,14 @@ Global
 		{A3975BA9-01A7-4BD7-8137-1CE5CC56EAC6}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A3975BA9-01A7-4BD7-8137-1CE5CC56EAC6}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A3975BA9-01A7-4BD7-8137-1CE5CC56EAC6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B2ED3E7A-7C77-4A4D-AB26-7F4A4E3A6A43}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B2ED3E7A-7C77-4A4D-AB26-7F4A4E3A6A43}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B2ED3E7A-7C77-4A4D-AB26-7F4A4E3A6A43}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B2ED3E7A-7C77-4A4D-AB26-7F4A4E3A6A43}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D0BDA8AD-2A5A-40C2-98E9-A4F4E9E7D1E6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D0BDA8AD-2A5A-40C2-98E9-A4F4E9E7D1E6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D0BDA8AD-2A5A-40C2-98E9-A4F4E9E7D1E6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D0BDA8AD-2A5A-40C2-98E9-A4F4E9E7D1E6}.Release|Any CPU.Build.0 = Release|Any CPU
 		{31D2D2C9-8F3A-4B6A-9B9F-4D7B63D6C0C1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{31D2D2C9-8F3A-4B6A-9B9F-4D7B63D6C0C1}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{31D2D2C9-8F3A-4B6A-9B9F-4D7B63D6C0C1}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -45,8 +73,19 @@ Global
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458} = {18266E0B-4D33-4174-8298-E96F506741E7}
+		{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F} = {18266E0B-4D33-4174-8298-E96F506741E7}
+		{5CE3488F-E971-4927-B73C-42AAA8434263} = {18266E0B-4D33-4174-8298-E96F506741E7}
+		{A3975BA9-01A7-4BD7-8137-1CE5CC56EAC6} = {18266E0B-4D33-4174-8298-E96F506741E7}
+		{B2ED3E7A-7C77-4A4D-AB26-7F4A4E3A6A43} = {0F4A816C-D91C-4523-95B3-F39FC0C7B663}
+		{D0BDA8AD-2A5A-40C2-98E9-A4F4E9E7D1E6} = {0F4A816C-D91C-4523-95B3-F39FC0C7B663}
+		{31D2D2C9-8F3A-4B6A-9B9F-4D7B63D6C0C1} = {18266E0B-4D33-4174-8298-E96F506741E7}
+		{1758D3BC-8F30-4656-9F51-9559FAD70DE7} = {18266E0B-4D33-4174-8298-E96F506741E7}
+		{F4280F91-8E5D-4834-AF29-5F4A90CEBDF3} = {0F4A816C-D91C-4523-95B3-F39FC0C7B663}
+	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
-		SolutionGuid = {E9600BCA-57ED-4A06-AA6B-453D847F4575}
 		EnterpriseLibraryConfigurationToolBinariesPathV6 = packages\EnterpriseLibrary.Common.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.6.0.1304.0\lib\portable-net45+win+wp8;packages\EnterpriseLibrary.TransientFaultHandling.Caching.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.Data.6.0.1304.1\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.ServiceBus.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.WindowsAzure.Storage.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.Configuration.6.0.1304.0\lib\NET45
+		SolutionGuid = {E9600BCA-57ED-4A06-AA6B-453D847F4575}
 	EndGlobalSection
 EndGlobal
