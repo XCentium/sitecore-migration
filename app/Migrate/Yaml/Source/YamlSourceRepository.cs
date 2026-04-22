@@ -19,6 +19,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         private readonly Dictionary<string, Guid> byPath = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<Guid, List<Guid>> childrenByParentId = new Dictionary<Guid, List<Guid>>();
         private readonly Dictionary<Guid, string> templateNamesById = new Dictionary<Guid, string>();
+        private readonly Dictionary<Guid, bool> workflowStateFinalById = new Dictionary<Guid, bool>();
 
         private YamlSourceRepository(string databaseName, string corpusRootPath)
         {
@@ -52,12 +53,12 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         public string[] Files { get; }
         public int ItemCount => byId.Count;
 
-        public static async Task<YamlSourceRepository> CreateAsync(string rootPath, string databaseName = "web_legacy", CancellationToken cancellationToken = default)
+        public static async Task<YamlSourceRepository> CreateAsync(string rootPath, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
 
-            var repository = CreateFileSystemRepository(rootPath, databaseName);
+            var repository = CreateFileSystemRepository(rootPath);
             await repository.IndexFilesAsync(repository.Files, cancellationToken).ConfigureAwait(false);
 
             return repository;
@@ -91,7 +92,19 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 records.Add(record);
             }
 
-            return new YamlSourceRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records);
+            var workflowStates = new List<SourceIndexWorkflowState>();
+            while (true)
+            {
+                var workflowState = Serializer.DeserializeWithLengthPrefix<SourceIndexWorkflowState>(stream, PrefixStyle.Base128);
+                if (workflowState == null)
+                    break;
+
+                workflowStates.Add(workflowState);
+            }
+
+            var repository = new YamlSourceRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records);
+            repository.IndexWorkflowStates(workflowStates);
+            return repository;
         }
 
         public async Task<string> SaveIndexAsync(string indexFilePath, CancellationToken cancellationToken = default)
@@ -123,6 +136,15 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                         Name = record.Name,
                         Path = record.Path,
                         FilePath = record.FilePath
+                    }, PrefixStyle.Base128);
+                }
+
+                foreach (var workflowState in workflowStateFinalById.OrderBy(item => item.Key))
+                {
+                    Serializer.SerializeWithLengthPrefix(stream, new SourceIndexWorkflowState
+                    {
+                        Id = workflowState.Key,
+                        IsFinal = workflowState.Value
                     }, PrefixStyle.Base128);
                 }
 
@@ -219,9 +241,25 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             }, cancellationToken).ConfigureAwait(false);
         }
 
+        public async Task<string> GetBlobValueAsync(Guid id, IPathContext context, string language = null, string version = null, CancellationToken cancellationToken = default)
+        {
+            if (context == null)
+                throw new ArgumentNullException(nameof(context));
+
+            if (!byId.TryGetValue(id, out var record))
+                return null;
+
+            return await parser.ParseBlobValueAsync(record.FilePath, language, version).ConfigureAwait(false);
+        }
+
         public Task<string> GetTemplateNameAsync(Guid templateId, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(templateNamesById.TryGetValue(templateId, out var templateName) ? templateName : string.Empty);
+        }
+
+        public bool TryGetFinalState(Guid stateId, out bool isFinal)
+        {
+            return workflowStateFinalById.TryGetValue(stateId, out isFinal);
         }
 
         private async Task IndexFilesAsync(IEnumerable<string> files, CancellationToken cancellationToken = default)
@@ -286,6 +324,20 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             }
         }
 
+        private void IndexWorkflowStates(IEnumerable<SourceIndexWorkflowState> workflowStates)
+        {
+            if (workflowStates == null)
+                return;
+
+            foreach (var workflowState in workflowStates)
+            {
+                if (workflowState == null)
+                    continue;
+
+                workflowStateFinalById[workflowState.Id] = workflowState.IsFinal;
+            }
+        }
+
         private void AddIndexedRecord(IndexedSourceItem record)
         {
             byId[record.Id] = record;
@@ -335,7 +387,11 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
 
         private ISourceItem CreateSourceItem(IndexedSourceItem record, IPathContext context)
         {
-            return new SourceItem(this, context, record.Id, record.ParentId, record.TemplateId, record.Name, record.Path, record.FilePath);
+            ISourceItem parent = null;
+            if (record.ParentId != Guid.Empty && byId.TryGetValue(record.ParentId, out var parentRecord))
+                parent = CreateSourceItem(parentRecord, context);
+
+            return new SourceItem(this, context, parent, record.Id, record.ParentId, record.TemplateId, record.Name, record.Path, record.FilePath);
         }
 
         private static FieldContainer ConvertToFieldContainer(ParsedYamlItem parsed)
@@ -345,7 +401,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             foreach (var shared in parsed.SharedFields)
             {
                 var name = shared.Hint ?? shared.Id?.ToString("B");
-                if (!string.IsNullOrWhiteSpace(name))
+                if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
                     fields.SetShared(name, shared.Value);
             }
 
@@ -354,7 +410,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 foreach (var field in language.Fields)
                 {
                     var name = field.Hint ?? field.Id?.ToString("B");
-                    if (!string.IsNullOrWhiteSpace(name))
+                    if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
                         fields.SetUnversioned(language.Language, name, field.Value);
                 }
 
@@ -363,7 +419,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                     foreach (var field in version.Fields)
                     {
                         var name = field.Hint ?? field.Id?.ToString("B");
-                        if (!string.IsNullOrWhiteSpace(name))
+                        if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
                             fields.SetVersioned(language.Language, version.Version.ToString(CultureInfo.InvariantCulture), name, field.Value);
                     }
                 }
@@ -382,7 +438,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return Path.GetFullPath(rooted);
         }
 
-        private static YamlSourceRepository CreateFileSystemRepository(string rootPath, string databaseName)
+        private static YamlSourceRepository CreateFileSystemRepository(string rootPath)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
@@ -391,7 +447,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             if (!Directory.Exists(normalizedRoot))
                 throw new DirectoryNotFoundException($"Source YAML root not found: {normalizedRoot}");
 
-            return new YamlSourceRepository(databaseName ?? string.Empty, normalizedRoot);
+            return new YamlSourceRepository(string.Empty, normalizedRoot);
         }
 
         private static async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken)

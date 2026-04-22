@@ -12,6 +12,7 @@ namespace Nevnet.Sitecore.Migration.Source
         IPathContext Context { get; }
         Guid Id { get; }
         Guid ParentId { get; }
+        ISourceItem Parent { get; }
         Guid TemplateId { get; }
         string Name { get; }
         string Path { get; }

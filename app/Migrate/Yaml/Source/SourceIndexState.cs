@@ -42,4 +42,14 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         [ProtoMember(6)]
         public string FilePath { get; set; } = string.Empty;
     }
+
+    [ProtoContract]
+    internal sealed class SourceIndexWorkflowState
+    {
+        [ProtoMember(1)]
+        public Guid Id { get; set; }
+
+        [ProtoMember(2)]
+        public bool IsFinal { get; set; }
+    }
 }

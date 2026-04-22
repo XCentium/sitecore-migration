@@ -21,9 +21,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
         [JsonPropertyName("Versioned")]
         public Dictionary<string, Dictionary<string, Dictionary<string, string>>> Versioned { get; set; }
 
-        public FieldContainerProjectionBuilder Project()
+        public IFieldContainerSelector Project()
         {
-            return new FieldContainerProjectionBuilder(this);
+            return new FieldContainerBuilder(this);
         }
 
         public FieldContainer Clone()
@@ -52,7 +52,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         }
 
         // ---- add/set helpers (allocate lazily) ----
-        public FieldContainer SetShared(string field, string value)
+        internal FieldContainer SetShared(string field, string value)
         {
             if (value == null)
                 return this;
@@ -61,7 +61,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer SetUnversioned(string lang, string field, string value)
+        internal FieldContainer SetUnversioned(string lang, string field, string value)
         {
             Unversioned ??= new();
             var map = Unversioned.TryGetValue(lang, out var m)
@@ -70,7 +70,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer SetUnversioned(string field, string value)
+        internal FieldContainer SetUnversioned(string field, string value)
         {
             if (Unversioned == null)
                 return this;
@@ -81,12 +81,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer SetVersioned(string lang, int version, string field, string value)
+        internal FieldContainer SetVersioned(string lang, int version, string field, string value)
         {
             return SetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, value);
         }
 
-        public FieldContainer SetVersioned(string lang, string version, string field, string value)
+        internal FieldContainer SetVersioned(string lang, string version, string field, string value)
         {
             Versioned ??= new(StringComparer.OrdinalIgnoreCase);
             var versions = Versioned.TryGetValue(lang, out var vv)
@@ -97,7 +97,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer SetVersioned(string field, string value)
+        internal FieldContainer SetVersioned(string field, string value)
         {
             if (Versioned == null)
                 return this;
@@ -109,14 +109,14 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer Compute(Action<FieldContainer> action)
+        internal FieldContainer Compute(Action<FieldContainer> action)
         {
             action?.Invoke(this);
 
             return this;
         }
 
-        public FieldContainer EnsureLanguage(string lang)
+        internal FieldContainer EnsureLanguage(string lang)
         {
             Unversioned ??= new();
             var map = Unversioned.TryGetValue(lang, out var m)
@@ -124,12 +124,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer EnsureVersion(string lang, int version)
+        internal FieldContainer EnsureVersion(string lang, int version)
         {
             return EnsureVersion(lang, version.ToString(CultureInfo.InvariantCulture));
         }
 
-        public FieldContainer EnsureVersion(string lang, string version)
+        internal FieldContainer EnsureVersion(string lang, string version)
         {
             Versioned ??= new(StringComparer.OrdinalIgnoreCase);
             var versions = Versioned.TryGetValue(lang, out var vv)
@@ -139,17 +139,17 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer EnsureFirstVersion(string lang)
+        internal FieldContainer EnsureFirstVersion(string lang)
         {
             return EnsureVersion(lang, FirstVersionKey);
         }
 
-        public FieldContainer SetFirstVersion(string lang, string field, string value)
+        internal FieldContainer SetFirstVersion(string lang, string field, string value)
         {
             return SetVersioned(lang, FirstVersionKey, field, value);
         }
 
-        public FieldContainer ResetRenderings()
+        internal FieldContainer ResetRenderings()
         {
             SetShared("__Renderings", ResetValue);
 
@@ -190,6 +190,62 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 && map.TryGetValue(field, out value);
         }
 
+        public string GetShared(string field, string defaultValue = null)
+        {
+            return TryGetShared(field, out var value) ? value : defaultValue;
+        }
+
+        public string GetUnversioned(string lang, string field, string defaultValue = null)
+        {
+            return TryGetUnversioned(lang, field, out var value) ? value : defaultValue;
+        }
+
+        public string GetVersioned(string lang, int version, string field, string defaultValue = null)
+        {
+            return GetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, defaultValue);
+        }
+
+        public string GetVersioned(string lang, string version, string field, string defaultValue = null)
+        {
+            return TryGetVersioned(lang, version, field, out var value) ? value : defaultValue;
+        }
+
+        public string GetValue(string fieldName, string language = null, int? version = null, string defaultValue = null)
+        {
+            if (string.IsNullOrWhiteSpace(fieldName))
+                return defaultValue;
+
+            if (TryGetShared(fieldName, out var sharedValue))
+                return sharedValue;
+
+            if (!string.IsNullOrWhiteSpace(language) && version.HasValue && TryGetVersioned(language, version.Value, fieldName, out var versionedValue))
+                return versionedValue;
+
+            if (!string.IsNullOrWhiteSpace(language) && TryGetUnversioned(language, fieldName, out var unversionedValue))
+                return unversionedValue;
+
+            if (Unversioned != null)
+            {
+                foreach (var lang in Unversioned.Values)
+                    if (lang.TryGetValue(fieldName, out var value))
+                        return value;
+            }
+
+            if (Versioned != null)
+            {
+                foreach (var lang in Versioned)
+                {
+                    var latestVersion = lang.Value.Keys
+                        .OrderByDescending(ParseVersionKey)
+                        .FirstOrDefault();
+                    if (lang.Value.TryGetValue(latestVersion, out var map) && map.TryGetValue(fieldName, out var value))
+                        return value;
+                }
+            }
+
+            return defaultValue;
+        }
+
         // ---- prune empty nodes so they serialize as null/omitted ----
         public FieldContainer Prune()
         {
@@ -218,7 +274,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer OnlyLatest()
+        public FieldContainer Latest()
         {
             if (Versioned is null)
                 return this;
@@ -258,7 +314,44 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer ClearFields()
+        public FieldContainer NormalizeVersion()
+        {
+            return NormalizeVersion(1);
+        }
+
+        public FieldContainer NormalizeVersion(int version)
+        {
+            if (Versioned is null)
+                return this;
+
+            var targetVersion = version > 0
+                ? version.ToString(CultureInfo.InvariantCulture)
+                : "1";
+
+            foreach (var lang in Versioned.Keys.ToList())
+            {
+                var versions = Versioned[lang];
+                if (versions is null || versions.Count == 0)
+                {
+                    Versioned.Remove(lang);
+                    continue;
+                }
+
+                if (versions.Count != 1)
+                    throw new InvalidOperationException("NormalizeVersion requires each language to contain exactly one version. Call Latest(), First(), or Published() first.");
+
+                var retained = versions.First();
+                Versioned[lang] = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [targetVersion] = retained.Value
+                };
+            }
+
+            Prune();
+            return this;
+        }
+
+        internal FieldContainer ClearFields()
         {
             Shared?.Clear();
             foreach (var lang in Unversioned.Values)

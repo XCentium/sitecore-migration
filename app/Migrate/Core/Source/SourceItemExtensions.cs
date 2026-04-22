@@ -81,6 +81,20 @@ namespace Nevnet.Sitecore.Migration.Source
             return result.Prune();
         }
 
+        public static CreateItemInstruction ToCreateItemInstruction(this ISourceItem item, string itemId = null, string name = null, string parentId = null, string templateId = null)
+        {
+            if (item == null)
+                throw new ArgumentNullException(nameof(item));
+
+            return new CreateItemInstruction
+            {
+                ItemId = itemId ?? item.Id.ToString("B").ToUpperInvariant(),
+                Name = name ?? item.Name,
+                Parent = parentId ?? item.ParentId.ToString("B").ToUpperInvariant(),
+                TemplateId = ParseTemplateId(templateId, item)
+            };
+        }
+
         public static async Task<string> GetFieldValueAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
             if (item == null)
@@ -158,6 +172,14 @@ namespace Nevnet.Sitecore.Migration.Source
             return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : int.MinValue;
+        }
+
+        private static Guid ParseTemplateId(string templateId, ISourceItem item)
+        {
+            if (Guid.TryParse(templateId, out var parsed))
+                return parsed;
+
+            return item?.TemplateId ?? Guid.Empty;
         }
     }
 }

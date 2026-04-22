@@ -6,7 +6,7 @@ using Nevnet.Sitecore.Migration.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Source
 {
-    public sealed class SourceItem
+    public sealed class SourceItem : IEquatable<SourceItem>
     {
         private readonly ISourceRepository repository;
         private readonly IPathContext context;
@@ -14,6 +14,7 @@ namespace Nevnet.Sitecore.Migration.Source
         public SourceItem(
             ISourceRepository repository,
             IPathContext context,
+            SourceItem parent,
             Guid id,
             Guid parentId,
             Guid templateId,
@@ -23,6 +24,7 @@ namespace Nevnet.Sitecore.Migration.Source
         {
             this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
             this.context = context ?? throw new ArgumentNullException(nameof(context));
+            Parent = parent;
             Id = id;
             ParentId = parentId;
             TemplateId = templateId;
@@ -33,6 +35,7 @@ namespace Nevnet.Sitecore.Migration.Source
 
         public ISourceRepository Repository => repository;
         public IPathContext Context => context;
+        public SourceItem Parent { get; }
 
         public Guid Id { get; }
         public Guid ParentId { get; }
@@ -42,6 +45,43 @@ namespace Nevnet.Sitecore.Migration.Source
         public string FilePath { get; }
         public string Database => repository.DatabaseName;
 
+        public bool Equals(SourceItem other)
+        {
+            if (ReferenceEquals(null, other))
+                return false;
+
+            if (ReferenceEquals(this, other))
+                return true;
+
+            return Id == other.Id;
+        }
+
+        public override bool Equals(object obj)
+        {
+            return Equals(obj as SourceItem);
+        }
+
+        public override int GetHashCode()
+        {
+            return Id.GetHashCode();
+        }
+
+        public static bool operator ==(SourceItem left, SourceItem right)
+        {
+            if (ReferenceEquals(left, right))
+                return true;
+
+            if (ReferenceEquals(left, null) || ReferenceEquals(right, null))
+                return false;
+
+            return left.Equals(right);
+        }
+
+        public static bool operator !=(SourceItem left, SourceItem right)
+        {
+            return !(left == right);
+        }
+
         public Task<string> TemplateNameAsync(CancellationToken cancellationToken = default)
         {
             return repository.GetTemplateNameAsync(TemplateId, cancellationToken);
@@ -49,7 +89,7 @@ namespace Nevnet.Sitecore.Migration.Source
 
         public Task<SourceItem> ParentAsync(CancellationToken cancellationToken = default)
         {
-            return repository.GetByIdAsync(ParentId, context, cancellationToken);
+            return Task.FromResult(Parent);
         }
 
         public Task<IReadOnlyList<SourceItem>> ChildrenAsync(CancellationToken cancellationToken = default)

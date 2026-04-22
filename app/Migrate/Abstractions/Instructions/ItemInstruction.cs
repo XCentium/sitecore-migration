@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
-    internal class CreateItemInstruction : IInstruction
+    public class CreateItemInstruction : IInstruction
     {
         public string Action { get; } = "CreateItem";
         public string ItemId { get; set; }
@@ -14,13 +14,13 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public Guid TemplateId { get; set; }
     }
 
-    internal class ResetVersionsInstruction : IInstruction
+    public class ResetVersionsInstruction : IInstruction
     {
         public string Action { get; } = "ResetVersions";
         public string ItemId { get; set; }
     }
 
-    internal class ChangeTemplateInstruction : IInstruction
+    public class ChangeTemplateInstruction : IInstruction
     {
         public string Action { get; } = "ChangeTemplate";
         public string ItemId { get; set; }
@@ -28,28 +28,28 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public Guid TemplateId { get; set; }
     }
 
-    internal class UpdateFieldsInstruction : IInstruction
+    public class UpdateFieldsInstruction : IInstruction
     {
         public string Action { get; } = "UpdateFields";
         public string ItemId { get; set; }
         public FieldContainer Fields { get; set; } = null;
     }
 
-    internal class RenameItemInstruction : IInstruction
+    public class RenameItemInstruction : IInstruction
     {
         public string Action { get; } = "RenameItem";
         public string ItemId { get; set; }
         public string Name { get; set; }
     }
 
-    internal class MoveItemInstruction : IInstruction
+    public class MoveItemInstruction : IInstruction
     {
         public string Action { get; } = "MoveItem";
         public string ItemId { get; set; }
         public string Parent { get; set; }
     }
 
-    internal sealed class GuidWithBracesConverter : JsonConverter<Guid>
+    public sealed class GuidWithBracesConverter : JsonConverter<Guid>
     {
         public override Guid Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => Guid.Parse(r.GetString()!);
 

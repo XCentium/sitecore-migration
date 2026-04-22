@@ -17,7 +17,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
   - `ChildrenOnly()`
   - `DescendantsOnly()`
   - `RootAndDescendants()`
-  - `When(...)`
+  - `When(...)` as a block guard
   - `Then(...)`
 - Removed `ExecuteAsync()` from the plugin contract.
 - Kept `FieldContainer` as the instruction payload shape.
@@ -43,6 +43,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 ### Partial
 - YAML parsing covers the current source-set shape, including shared fields, language-level unversioned fields, and versioned fields.
 - The generator runs end to end against the current source set, but the parity rule block is still commented out.
+- `When(...)` now behaves as a block guard: actions before the first `When(...)` apply to all items, and a later `When(...)` remains active until the next `When(...)` or `Path(...)`.
 - The protobuf cache stores lookup state only; it does not replace the YAML files for lazy field hydration.
 - Field names currently come from YAML `Hint` values when present, with a fallback in code for malformed files.
 - `--download-host` is the default media/blob URL host for the current path scope. `WithDownloadHost(...)` can override it inside custom generator code.

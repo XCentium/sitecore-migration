@@ -18,7 +18,7 @@ namespace Nevnet.Sitecore.Migration.Plugins
             var assemblies = ResolveAssemblies(assemblyPath).ToList();
             if (assemblies.Count == 0)
             {
-                return generator;
+                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, entryPoint));
             }
 
             var candidateMethods = assemblies
@@ -28,14 +28,7 @@ namespace Nevnet.Sitecore.Migration.Plugins
 
             if (candidateMethods.Count == 0)
             {
-                if (!string.IsNullOrWhiteSpace(assemblyPath))
-                {
-                    var pluginPath = Path.GetFullPath(assemblyPath);
-                    var target = string.IsNullOrWhiteSpace(entryPoint) ? "a migration entry point" : $"migration entry point '{entryPoint}'";
-                    throw new InvalidOperationException($"No {target} was found in '{pluginPath}'.");
-                }
-
-                return generator;
+                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, entryPoint));
             }
 
             if (candidateMethods.Count > 1 && string.IsNullOrWhiteSpace(entryPoint))
@@ -46,6 +39,21 @@ namespace Nevnet.Sitecore.Migration.Plugins
 
             var method = candidateMethods[0];
             return await InvokeMethodAsync(method, generator).ConfigureAwait(false);
+        }
+
+        private static string BuildNoEntryPointMessage(string assemblyPath, string entryPoint)
+        {
+            if (!string.IsNullOrWhiteSpace(assemblyPath))
+            {
+                var pluginPath = Path.GetFullPath(assemblyPath);
+                var target = string.IsNullOrWhiteSpace(entryPoint)
+                    ? "a migration entry point"
+                    : $"migration entry point '{entryPoint}'";
+
+                return $"No {target} was found in '{pluginPath}'.";
+            }
+
+            return "No migration entry point was found. Specify --plugin-assembly and --entry-point, or place a plugin DLL in the local plugins folder.";
         }
 
         private static async Task<InstructionGenerator> InvokeMethodAsync(MethodInfo method, InstructionGenerator generator)

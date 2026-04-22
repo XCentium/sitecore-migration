@@ -73,7 +73,8 @@ namespace Nevnet.Sitecore.Migration.Cli
             pluginAssemblyOption.Aliases.Add("-a");
             var entryPointOption = new Option<string>("--entry-point")
             {
-                Description = "Attributed migration method name to invoke from the plugin assembly or auto-discovered DLLs."
+                Description = "Attributed migration method name to invoke from the plugin assembly.",
+                Required = true
             };
             entryPointOption.Aliases.Add("-e");
             var providerOption = new Option<string>("--provider")

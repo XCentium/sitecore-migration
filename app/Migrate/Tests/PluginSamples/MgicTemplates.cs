@@ -1,19 +1,42 @@
 using Nevnet.Sitecore.Migration.Instructions;
 using Nevnet.Sitecore.Migration.Plugins;
+using Nevnet.Sitecore.Migration.Source;
+using System;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
 {
-    public static class MigrationPluginSamples
+    public static class MgicTemplates
     {
-        [MigrationEntry("tests.sample")]
+        [MigrationEntry("MgicTemplates")]
         public static void Sample(IMigrationBuilder generator)
         {
+
             generator
 
             // Templates
-            .Path("/sitecore/templates/Project/MGIC")
-            .DescendantsOnly()
+            .Path("/sitecore/templates/Branches/Foundation/MGIC SXA")
+            .Path("/sitecore/templates/Branches/Foundation/Multisite")
+            .Path("/sitecore/templates/Branches/Feature/MGIC SXA")
+            .Path("/sitecore/templates/Foundation/Assets")
+            .Path("/sitecore/templates/Foundation/Content")
+            .Path("/sitecore/templates/Foundation/Elements")
+            .Path("/sitecore/templates/Foundation/Indexing")
+            .Path("/sitecore/templates/Foundation/LocalDatasource")
+            .Path("/sitecore/templates/Foundation/MGIC SXA")
+            .Path("/sitecore/templates/Foundation/Multisite")
+            .Path("/sitecore/templates/Foundation/People")
+            .Path("/sitecore/templates/Foundation/SitecoreExtensions")
+            .Path("/sitecore/templates/Foundation/Theming")
+            .Path("/sitecore/templates/Foundation/Tools")
+            .RootAndDescendants()
             .CreateItem()
+            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
+
+            .Path("/sitecore/templates/Branches/Project")
+            .DescendantsOnly()
+            // When(...) is a block guard; before the first When, actions apply to all items in the current path scope.
+            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Branches/Project/mgic" : c.Item.ParentId.ToIDString()))
+            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
 
             //// Announcements
             //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()
@@ -1128,5 +1151,9 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
         //    };
         //}
         #endregion
+        private static string ToIDString(this Guid guid)
+        {
+            return guid.ToString("B").ToUpperInvariant();
+        }
     }
 }

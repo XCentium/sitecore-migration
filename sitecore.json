@@ -16,16 +16,7 @@
     "removeOrphansForRoles": true,
     "removeOrphansForUsers": true,
     "continueOnItemFailure": false,
-    "excludedFields": [
-      {
-        "fieldId": "40e50ed9-ba07-4702-992e-a912738d32dc",
-        "description": "Blob (Unversioned)"
-      },
-      {
-        "fieldId": "dbbe7d99-1388-4357-bb34-ad71edf18ed3",
-        "description": "Blob (Versioned)"
-      }
-    ],
+    "excludedFields": [],
     "progressiveMetadataPull": false
   },
   "settings": {

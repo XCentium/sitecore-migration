@@ -1,26 +1,37 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using Nevnet.Sitecore.Migration.Source;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
-    public sealed class FieldContainerProjectionBuilder
+    public sealed class FieldContainerBuilder : IFieldContainerSelector, IFieldContainerTransform
     {
+        private const string WorkflowStateField = "__Workflow state";
+        private const string NeverPublishField = "__Never publish";
+        private enum VersionSelectionMode
+        {
+            None,
+            Latest,
+            First,
+            Published
+        }
+
         private readonly FieldContainer source;
-        private readonly Dictionary<string, HashSet<string>> languageVersions = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> globalVersions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private readonly List<Action<FieldContainer>> operations = new List<Action<FieldContainer>>();
+        private readonly Dictionary<string, HashSet<string>> languageVersions = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> globalVersions = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Action<FieldContainer>> operations = new();
         private bool includeShared = true;
-        private bool latestOnly;
+        private VersionSelectionMode selectionMode;
+        private IPathContext publishedContext;
         private bool hasGlobalVersions;
 
-        internal FieldContainerProjectionBuilder(FieldContainer source)
+        public FieldContainerBuilder(FieldContainer source)
         {
             this.source = source?.Clone() ?? new FieldContainer();
         }
 
-        public FieldContainerProjectionBuilder ForLanguage(string language, params int[] versions)
+        public IFieldContainerSelector ForLanguage(string language, params int[] versions)
         {
             if (versions == null)
                 return ForLanguage(language, (string[])null);
@@ -28,7 +39,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return ForLanguage(language, versions.Select(version => version.ToString()).ToArray());
         }
 
-        public FieldContainerProjectionBuilder ForLanguage(string language, params string[] versions)
+        public IFieldContainerSelector ForLanguage(string language, params string[] versions)
         {
             if (string.IsNullOrWhiteSpace(language))
                 return this;
@@ -43,7 +54,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder ForLanguages(params string[] languages)
+        public IFieldContainerSelector ForLanguages(params string[] languages)
         {
             if (languages == null)
                 return this;
@@ -54,22 +65,22 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder ForVersion(int version)
+        public IFieldContainerSelector ForVersion(int version)
         {
             return ForVersion(version.ToString());
         }
 
-        public FieldContainerProjectionBuilder ForVersion(string version)
+        public IFieldContainerSelector ForVersion(string version)
         {
             return ForVersions(version);
         }
 
-        public FieldContainerProjectionBuilder ForFirstVersion()
+        public IFieldContainerSelector ForFirstVersion()
         {
             return ForVersion(FieldContainer.FirstVersionKey);
         }
 
-        public FieldContainerProjectionBuilder ForFirstVersion(params string[] languages)
+        public IFieldContainerSelector ForFirstVersion(params string[] languages)
         {
             if (languages == null || languages.Length == 0)
                 return ForFirstVersion();
@@ -80,7 +91,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder ForVersions(params int[] versions)
+        public IFieldContainerSelector ForVersions(params int[] versions)
         {
             if (versions == null)
                 return this;
@@ -88,7 +99,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return ForVersions(versions.Select(version => version.ToString()).ToArray());
         }
 
-        public FieldContainerProjectionBuilder ForVersions(params string[] versions)
+        public IFieldContainerSelector ForVersions(params string[] versions)
         {
             if (versions == null || versions.Length == 0)
                 return this;
@@ -100,25 +111,50 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder OnlyLatest()
+        public IFieldContainerTransform Latest()
         {
-            latestOnly = true;
+            selectionMode = VersionSelectionMode.Latest;
             return this;
         }
 
-        public FieldContainerProjectionBuilder WithShared()
+        public IFieldContainerTransform First()
+        {
+            selectionMode = VersionSelectionMode.First;
+            return this;
+        }
+
+        public IFieldContainerTransform Published(IPathContext context)
+        {
+            publishedContext = context;
+            selectionMode = VersionSelectionMode.Published;
+            return this;
+        }
+
+        public IFieldContainerTransform NormalizeVersion()
+        {
+            return NormalizeVersion(1);
+        }
+
+        public IFieldContainerTransform NormalizeVersion(int version)
+        {
+            var targetVersion = version > 0 ? version : 1;
+            operations.Add(container => container.NormalizeVersion(targetVersion));
+            return this;
+        }
+
+        public IFieldContainerSelector WithShared()
         {
             includeShared = true;
             return this;
         }
 
-        public FieldContainerProjectionBuilder WithoutShared()
+        public IFieldContainerSelector WithoutShared()
         {
             includeShared = false;
             return this;
         }
 
-        public FieldContainerProjectionBuilder RenameField(string fieldName, string newName)
+        public IFieldContainerTransform RenameField(string fieldName, string newName)
         {
             return RenameFields(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -126,7 +162,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             });
         }
 
-        public FieldContainerProjectionBuilder RenameFields(IDictionary<string, string> renameMap)
+        public IFieldContainerTransform RenameFields(IDictionary<string, string> renameMap)
         {
             if (renameMap == null || renameMap.Count == 0)
                 return this;
@@ -135,17 +171,16 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder WithDownloadHost(string downloadHost)
+        public IFieldContainerTransform WithDownloadHost(IPathContext context, string downloadHost, string databaseName)
         {
-            var normalized = NormalizeDownloadHost(downloadHost);
-            if (string.IsNullOrWhiteSpace(normalized))
+            if (string.IsNullOrWhiteSpace(downloadHost))
                 return this;
 
-            operations.Add(container => ApplyDownloadHost(container, normalized));
+            operations.Add(container => container.WithDownloadHost(context, downloadHost, databaseName));
             return this;
         }
 
-        public FieldContainerProjectionBuilder MapField(string fieldName, Func<string, string> transform, string language = null, int? version = null)
+        public IFieldContainerTransform MapField(string fieldName, Func<string, string> transform, string language = null, int? version = null)
         {
             if (string.IsNullOrWhiteSpace(fieldName) || transform == null)
                 return this;
@@ -154,7 +189,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder MapField(string fieldName, Func<string, string> transform, string language = null, string version = null)
+        public IFieldContainerTransform MapField(string fieldName, Func<string, string> transform, string language = null, string version = null)
         {
             if (string.IsNullOrWhiteSpace(fieldName) || transform == null)
                 return this;
@@ -163,47 +198,47 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainerProjectionBuilder ResetField(string fieldName, string language = null, int? version = null)
+        public IFieldContainerTransform ResetField(string fieldName, string language = null, int? version = null)
         {
             return MapField(fieldName, _ => FieldContainer.ResetValue, language, version);
         }
 
-        public FieldContainerProjectionBuilder ResetField(string fieldName, string language = null, string version = null)
+        public IFieldContainerTransform ResetField(string fieldName, string language = null, string version = null)
         {
             return MapField(fieldName, _ => FieldContainer.ResetValue, language, version);
         }
 
-        public FieldContainerProjectionBuilder SetShared(string field, string value)
+        public IFieldContainerTransform SetShared(string field, string value)
         {
             operations.Add(container => container.SetShared(field, value));
             return this;
         }
 
-        public FieldContainerProjectionBuilder SetUnversioned(string lang, string field, string value)
+        public IFieldContainerTransform SetUnversioned(string lang, string field, string value)
         {
             operations.Add(container => container.SetUnversioned(lang, field, value));
             return this;
         }
 
-        public FieldContainerProjectionBuilder SetVersioned(string lang, int version, string field, string value)
+        public IFieldContainerTransform SetVersioned(string lang, int version, string field, string value)
         {
             operations.Add(container => container.SetVersioned(lang, version, field, value));
             return this;
         }
 
-        public FieldContainerProjectionBuilder SetVersioned(string lang, string version, string field, string value)
+        public IFieldContainerTransform SetVersioned(string lang, string version, string field, string value)
         {
             operations.Add(container => container.SetVersioned(lang, version, field, value));
             return this;
         }
 
-        public FieldContainerProjectionBuilder SetFirstVersion(string lang, string field, string value)
+        public IFieldContainerTransform SetFirstVersion(string lang, string field, string value)
         {
             operations.Add(container => container.SetFirstVersion(lang, field, value));
             return this;
         }
 
-        public FieldContainerProjectionBuilder Compute(Action<FieldContainer> action)
+        public IFieldContainerTransform Compute(Action<FieldContainer> action)
         {
             if (action != null)
                 operations.Add(action);
@@ -213,8 +248,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         public FieldContainer Build()
         {
+            if (selectionMode == VersionSelectionMode.Published && publishedContext == null)
+                throw new InvalidOperationException("Published selection requires Published(context).");
+
             var target = source.Clone();
-            ApplySelection(target);
+            ApplySelection(target, publishedContext);
 
             foreach (var operation in operations)
                 operation(target);
@@ -222,7 +260,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return target.Prune();
         }
 
-        private void ApplySelection(FieldContainer target)
+        private void ApplySelection(FieldContainer target, IPathContext context)
         {
             if (!includeShared)
                 target.Shared = null;
@@ -278,24 +316,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
                                 StringComparer.OrdinalIgnoreCase);
                     }
 
-                    if (latestOnly && versions.Count > 0)
-                    {
-                        var latest = versions
-                            .Select(version => new { version.Key, Number = ParseVersionKey(version.Key) })
-                            .OrderByDescending(version => version.Number)
-                            .FirstOrDefault();
-
-                        if (latest != null)
-                        {
-                            var latestMap = versions.TryGetValue(latest.Key, out var map) ? map : null;
-                            versions = latestMap == null
-                                ? new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
-                                : new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
-                                {
-                                    [latest.Key] = latestMap
-                                };
-                        }
-                    }
+                    versions = selectionMode == VersionSelectionMode.Published
+                        ? SelectPublishedVersion(context, versions)
+                        : ApplyVersionSelection(versions);
 
                     if (versions.Count == 0)
                         target.Versioned.Remove(language);
@@ -303,6 +326,112 @@ namespace Nevnet.Sitecore.Migration.Instructions
                         target.Versioned[language] = versions;
                 }
             }
+        }
+
+        private Dictionary<string, Dictionary<string, string>> ApplyVersionSelection(Dictionary<string, Dictionary<string, string>> versions)
+        {
+            if (versions == null || versions.Count == 0)
+                return versions;
+
+            switch (selectionMode)
+            {
+                case VersionSelectionMode.None:
+                    return versions;
+                case VersionSelectionMode.Latest:
+                    return SelectVersion(versions, ascending: false);
+                case VersionSelectionMode.First:
+                    return SelectVersion(versions, ascending: true);
+                case VersionSelectionMode.Published:
+                    return versions;
+                default:
+                    return versions;
+            }
+        }
+
+        private Dictionary<string, Dictionary<string, string>> SelectVersion(Dictionary<string, Dictionary<string, string>> versions, bool ascending)
+        {
+            var ordered = versions
+                .Select(version => new { version.Key, Number = ParseVersionKey(version.Key) })
+                .Where(version => version.Number > int.MinValue)
+                .OrderBy(version => version.Number)
+                .ToList();
+
+            if (!ascending)
+                ordered.Reverse();
+
+            var selected = ordered.FirstOrDefault();
+            if (selected == null)
+                return new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+            var selectedMap = versions.TryGetValue(selected.Key, out var map) ? map : null;
+            return selectedMap == null
+                ? new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [selected.Key] = selectedMap
+                };
+        }
+
+        private Dictionary<string, Dictionary<string, string>> SelectPublishedVersion(IPathContext context, Dictionary<string, Dictionary<string, string>> versions)
+        {
+            if (versions == null || versions.Count == 0)
+                return versions;
+
+            var orderedVersions = versions
+                .Select(version => new { version.Key, Number = ParseVersionKey(version.Key), Fields = version.Value })
+                .Where(version => version.Number > int.MinValue)
+                .OrderByDescending(version => version.Number)
+                .ToList();
+
+            foreach (var version in orderedVersions)
+            {
+                if (IsPublishedVersion(context, version.Key, version.Fields))
+                {
+                    return new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [version.Key] = version.Fields
+                    };
+                }
+            }
+
+            return new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private bool IsPublishedVersion(IPathContext context, string version, Dictionary<string, string> versionFields)
+        {
+            if (versionFields == null || versionFields.Count == 0)
+                return false;
+
+            if (versionFields.TryGetValue(NeverPublishField, out var neverPublish) && IsTruthy(neverPublish))
+                return false;
+
+            if (!versionFields.TryGetValue(WorkflowStateField, out var workflowState) || string.IsNullOrWhiteSpace(workflowState))
+                return true;
+
+            if (context?.Item?.Repository == null)
+                return false;
+
+            if (!Guid.TryParse(workflowState.Trim('{', '}', '"', '\''), out var stateId))
+                return false;
+
+            if (!context.Item.Repository.TryGetFinalState(stateId, out var isFinal))
+            {
+                var itemPath = context?.Path ?? context?.Item?.Path ?? string.Empty;
+                throw new InvalidOperationException($"Published selection requires workflow state '{workflowState}' to exist in the source index for item '{itemPath}' version '{version}'.");
+            }
+
+            return isFinal;
+        }
+
+        private static bool IsTruthy(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            return value.Equals("1", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("true", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
+                || value.Equals("on", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void RenameFields(FieldContainer container, IDictionary<string, string> renameMap)
@@ -409,99 +538,5 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 : int.MinValue;
         }
 
-        private static void ApplyDownloadHost(FieldContainer container, string downloadHost)
-        {
-            if (container == null || string.IsNullOrWhiteSpace(downloadHost))
-                return;
-
-            if (container.Shared != null)
-            {
-                foreach (var key in container.Shared.Keys.ToList())
-                    container.Shared[key] = RewriteDownloadHost(container.Shared[key], downloadHost);
-            }
-
-            if (container.Unversioned != null)
-            {
-                foreach (var lang in container.Unversioned.Keys.ToList())
-                {
-                    foreach (var field in container.Unversioned[lang].Keys.ToList())
-                        container.Unversioned[lang][field] = RewriteDownloadHost(container.Unversioned[lang][field], downloadHost);
-                }
-            }
-
-            if (container.Versioned != null)
-            {
-                foreach (var lang in container.Versioned.Keys.ToList())
-                {
-                    foreach (var version in container.Versioned[lang].Keys.ToList())
-                    {
-                        foreach (var field in container.Versioned[lang][version].Keys.ToList())
-                            container.Versioned[lang][version][field] = RewriteDownloadHost(container.Versioned[lang][version][field], downloadHost);
-                    }
-                }
-            }
-        }
-
-        private static string RewriteDownloadHost(string value, string downloadHost)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return value;
-
-            if (Uri.TryCreate(value, UriKind.Absolute, out _))
-                return value;
-
-            if (IsMediaPath(value))
-                return $"{downloadHost.TrimEnd('/')}/{value.TrimStart('~', '/')}";
-
-            return RewriteEmbeddedMediaUrls(value, downloadHost);
-        }
-
-        private static bool IsMediaPath(string value)
-        {
-            var normalized = value.Trim();
-            return normalized.StartsWith("~/", StringComparison.OrdinalIgnoreCase)
-                || normalized.StartsWith("/-/media/", StringComparison.OrdinalIgnoreCase)
-                || normalized.StartsWith("/media/", StringComparison.OrdinalIgnoreCase)
-                || normalized.IndexOf("/-/media/", StringComparison.OrdinalIgnoreCase) >= 0
-                || normalized.IndexOf("/media/", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private static string RewriteEmbeddedMediaUrls(string value, string downloadHost)
-        {
-            if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(downloadHost))
-                return value;
-
-            if (value.IndexOf('<') < 0 || value.IndexOf('>') < 0)
-                return value;
-
-            return EmbeddedMediaUrlPattern.Replace(value, match =>
-            {
-                var url = match.Groups["url"].Value;
-                if (!IsMediaPath(url) || Uri.TryCreate(url, UriKind.Absolute, out _))
-                    return match.Value;
-
-                var rewritten = $"{downloadHost.TrimEnd('/')}/{url.TrimStart('~', '/')}";
-                return $"{match.Groups["attr"].Value}={match.Groups["quote"].Value}{rewritten}{match.Groups["quote"].Value}";
-            });
-        }
-
-        private static string NormalizeDownloadHost(string downloadHost)
-        {
-            if (string.IsNullOrWhiteSpace(downloadHost))
-                return null;
-
-            var trimmed = downloadHost.Trim().TrimEnd('/');
-            if (Uri.TryCreate(trimmed, UriKind.Absolute, out _))
-                return trimmed;
-
-            if (trimmed.Contains("://"))
-                return trimmed;
-
-            return $"https://{trimmed.TrimStart('/')}";
-        }
-
-        private static readonly Regex EmbeddedMediaUrlPattern = new Regex(
-            @"(?<attr>\b(?:src|href|mediaurl))=(?<quote>[""'])(?<url>[^""']+)\k<quote>",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
     }
 }

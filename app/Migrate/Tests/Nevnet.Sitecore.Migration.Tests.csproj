@@ -20,7 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="PluginSamples\MgicMediaLibrary.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="PluginSamples\MigrationPluginSamples.cs" />
+    <Compile Include="PluginSamples\MgicTemplates.cs" />
   </ItemGroup>
 </Project>
