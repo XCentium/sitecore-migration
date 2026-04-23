@@ -9,19 +9,19 @@ namespace Nevnet.Sitecore.Migration.Yaml
     {
         public string Name => "yaml";
 
-        public async Task<ISourceRepository> CreateAsync(string rootPath, CancellationToken cancellationToken = default)
+        public async Task<ISourceRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
-            return await YamlSourceRepository.CreateAsync(rootPath, cancellationToken).ConfigureAwait(false);
+            return await YamlSourceRepository.CreateAsync(rootPath, normalizationSettings, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IIndexableSourceRepository> CreateIndexableAsync(string rootPath, CancellationToken cancellationToken = default)
         {
-            return await YamlSourceRepository.CreateAsync(rootPath, cancellationToken).ConfigureAwait(false);
+            return await YamlSourceRepository.CreateAsync(rootPath, null, cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task<ISourceRepository> CreateFromIndexAsync(string indexFilePath, CancellationToken cancellationToken = default)
+        public async Task<ISourceRepository> CreateFromIndexAsync(string indexFilePath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
-            return await YamlSourceRepository.FromIndexAsync(indexFilePath, cancellationToken).ConfigureAwait(false);
+            return await YamlSourceRepository.FromIndexAsync(indexFilePath, normalizationSettings, cancellationToken).ConfigureAwait(false);
         }
     }
 }

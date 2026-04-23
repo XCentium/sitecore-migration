@@ -35,7 +35,6 @@ namespace Nevnet.Sitecore.Migration.Source
 
                 if (fieldNames != null && !fieldNames.Any(fn => fn.Equals(fieldName, StringComparison.OrdinalIgnoreCase)))
                     return false;
-
                 return true;
             }
 

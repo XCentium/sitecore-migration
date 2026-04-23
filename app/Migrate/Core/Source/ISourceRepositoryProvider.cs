@@ -7,8 +7,8 @@ namespace Nevnet.Sitecore.Migration.Source
     {
         string Name { get; }
 
-        Task<ISourceRepository> CreateAsync(string rootPath, CancellationToken cancellationToken = default);
+        Task<ISourceRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default);
         Task<IIndexableSourceRepository> CreateIndexableAsync(string rootPath, CancellationToken cancellationToken = default);
-        Task<ISourceRepository> CreateFromIndexAsync(string indexFilePath, CancellationToken cancellationToken = default);
+        Task<ISourceRepository> CreateFromIndexAsync(string indexFilePath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default);
     }
 }

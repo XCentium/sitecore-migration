@@ -259,8 +259,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
             var parts = new[]
             {
                 string.IsNullOrWhiteSpace(database) ? null : $"db={Uri.EscapeDataString(database)}",
-                string.IsNullOrWhiteSpace(language) ? null : $"lang={Uri.EscapeDataString(language)}",
-                string.IsNullOrWhiteSpace(version) ? null : $"version={Uri.EscapeDataString(version)}",
+                string.IsNullOrWhiteSpace(language) ? null : $"sc_lang={Uri.EscapeDataString(language)}",
+                string.IsNullOrWhiteSpace(version) ? null : $"vs={Uri.EscapeDataString(version)}",
                 string.IsNullOrWhiteSpace(md5Hex) ? null : $"md5={md5Hex}"
             }.Where(part => !string.IsNullOrWhiteSpace(part));
 

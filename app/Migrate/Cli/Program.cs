@@ -19,6 +19,7 @@ namespace Nevnet.Sitecore.Migration.Cli
 
             var services = new ServiceCollection();
             services.AddLogging(builder => builder.AddConsole());
+            services.AddSingleton(FieldNormalizationSettingsLoader.Load());
             services.AddTransient<GenerateInstructionsTask>();
             services.AddTransient<BuildIndexTask>();
             services.AddSourceProvider<YamlSourceRepositoryProvider>();
@@ -170,9 +171,10 @@ namespace Nevnet.Sitecore.Migration.Cli
             if (provider == null)
                 throw new NotSupportedException($"Unsupported source provider: {resolvedProvider}");
 
+            var normalizationSettings = services.GetRequiredService<FieldNormalizationSettings>();
             return string.IsNullOrWhiteSpace(indexPath)
-                ? await provider.CreateAsync(sourcePath).ConfigureAwait(false)
-                : await provider.CreateFromIndexAsync(indexPath).ConfigureAwait(false);
+                ? await provider.CreateAsync(sourcePath, normalizationSettings).ConfigureAwait(false)
+                : await provider.CreateFromIndexAsync(indexPath, normalizationSettings).ConfigureAwait(false);
         }
 
         private static async Task<IIndexableSourceRepository> CreateIndexableSourceRepositoryAsync(IServiceProvider services, string providerName, string sourcePath)

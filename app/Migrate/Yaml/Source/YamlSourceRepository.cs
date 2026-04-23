@@ -20,23 +20,29 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         private readonly Dictionary<Guid, List<Guid>> childrenByParentId = new Dictionary<Guid, List<Guid>>();
         private readonly Dictionary<Guid, string> templateNamesById = new Dictionary<Guid, string>();
         private readonly Dictionary<Guid, bool> workflowStateFinalById = new Dictionary<Guid, bool>();
+        private readonly Dictionary<Guid, string> fieldTypeNamesByFieldId = new Dictionary<Guid, string>();
+        private readonly FieldNormalizationSettings normalizationSettings;
 
-        private YamlSourceRepository(string databaseName, string corpusRootPath)
+        private YamlSourceRepository(string databaseName, string corpusRootPath, FieldNormalizationSettings normalizationSettings)
         {
             DatabaseName = databaseName ?? string.Empty;
             CorpusRootPath = corpusRootPath ?? string.Empty;
             IndexFilePath = string.Empty;
+            this.normalizationSettings = normalizationSettings ?? FieldNormalizationSettings.Empty;
+            SeedFieldTypeCache(this.normalizationSettings);
             Files = Directory.GetFiles(CorpusRootPath, "*.yml", SearchOption.AllDirectories)
                 .Concat(Directory.GetFiles(CorpusRootPath, "*.yaml", SearchOption.AllDirectories))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
 
-        private YamlSourceRepository(string databaseName, string corpusRootPath, string indexFilePath, IEnumerable<SourceIndexRecord> records)
+        private YamlSourceRepository(string databaseName, string corpusRootPath, string indexFilePath, IEnumerable<SourceIndexRecord> records, FieldNormalizationSettings normalizationSettings)
         {
             DatabaseName = databaseName ?? string.Empty;
             CorpusRootPath = corpusRootPath ?? string.Empty;
             IndexFilePath = indexFilePath ?? string.Empty;
+            this.normalizationSettings = normalizationSettings ?? FieldNormalizationSettings.Empty;
+            SeedFieldTypeCache(this.normalizationSettings);
             Files = (records ?? Enumerable.Empty<SourceIndexRecord>())
                 .Select(record => record.FilePath)
                 .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -53,18 +59,18 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         public string[] Files { get; }
         public int ItemCount => byId.Count;
 
-        public static async Task<YamlSourceRepository> CreateAsync(string rootPath, CancellationToken cancellationToken = default)
+        public static async Task<YamlSourceRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
 
-            var repository = CreateFileSystemRepository(rootPath);
+            var repository = CreateFileSystemRepository(rootPath, normalizationSettings);
             await repository.IndexFilesAsync(repository.Files, cancellationToken).ConfigureAwait(false);
 
             return repository;
         }
 
-        public static async Task<YamlSourceRepository> FromIndexAsync(string indexFilePath, CancellationToken cancellationToken = default)
+        public static async Task<YamlSourceRepository> FromIndexAsync(string indexFilePath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(indexFilePath))
                 throw new ArgumentException("An index file path is required.", nameof(indexFilePath));
@@ -102,7 +108,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 workflowStates.Add(workflowState);
             }
 
-            var repository = new YamlSourceRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records);
+            var repository = new YamlSourceRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records, normalizationSettings);
             repository.IndexWorkflowStates(workflowStates);
             return repository;
         }
@@ -237,7 +243,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             {
                 var parsed = await parser.ParseAsync(record.FilePath).ConfigureAwait(false);
 
-                return ConvertToFieldContainer(parsed);
+                return await ConvertToFieldContainerAsync(parsed, context, cancellationToken).ConfigureAwait(false);
             }, cancellationToken).ConfigureAwait(false);
         }
 
@@ -394,7 +400,19 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return new SourceItem(this, context, parent, record.Id, record.ParentId, record.TemplateId, record.Name, record.Path, record.FilePath);
         }
 
-        private static FieldContainer ConvertToFieldContainer(ParsedYamlItem parsed)
+        private void SeedFieldTypeCache(FieldNormalizationSettings settings)
+        {
+            if (settings == null)
+                return;
+
+            foreach (var fieldId in settings.SeededFieldIds)
+            {
+                if (!fieldTypeNamesByFieldId.ContainsKey(fieldId))
+                    fieldTypeNamesByFieldId[fieldId] = "tree list";
+            }
+        }
+
+        private async Task<FieldContainer> ConvertToFieldContainerAsync(ParsedYamlItem parsed, IPathContext context, CancellationToken cancellationToken)
         {
             var fields = new FieldContainer();
 
@@ -402,7 +420,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             {
                 var name = shared.Hint ?? shared.Id?.ToString("B");
                 if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
-                    fields.SetShared(name, shared.Value);
+                    fields.SetShared(name, await NormalizeFieldValueAsync(parsed, shared, shared.Value, context, cancellationToken).ConfigureAwait(false));
             }
 
             foreach (var language in parsed.Languages)
@@ -411,7 +429,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 {
                     var name = field.Hint ?? field.Id?.ToString("B");
                     if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
-                        fields.SetUnversioned(language.Language, name, field.Value);
+                        fields.SetUnversioned(language.Language, name, await NormalizeFieldValueAsync(parsed, field, field.Value, context, cancellationToken).ConfigureAwait(false));
                 }
 
                 foreach (var version in language.Versions)
@@ -420,12 +438,107 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                     {
                         var name = field.Hint ?? field.Id?.ToString("B");
                         if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
-                            fields.SetVersioned(language.Language, version.Version.ToString(CultureInfo.InvariantCulture), name, field.Value);
+                            fields.SetVersioned(language.Language, version.Version.ToString(CultureInfo.InvariantCulture), name, await NormalizeFieldValueAsync(parsed, field, field.Value, context, cancellationToken).ConfigureAwait(false));
                     }
                 }
             }
 
             return fields.Prune();
+        }
+
+        private Task<string> NormalizeFieldValueAsync(ParsedYamlItem parsed, ParsedYamlField field, string value, IPathContext context, CancellationToken cancellationToken)
+        {
+            if (field == null || !field.Id.HasValue || field.Id.Value == Guid.Empty)
+                throw new InvalidOperationException($"Cannot resolve field definition id for '{field?.Hint ?? "(unknown)"}' on '{parsed?.Path ?? parsed?.FilePath ?? "(unknown)"}'.");
+
+            return NormalizeFieldValueAsync(field.Id.Value, field, parsed, value, cancellationToken);
+        }
+
+        private async Task<string> NormalizeFieldValueAsync(Guid fieldId, ParsedYamlField field, ParsedYamlItem parsed, string value, CancellationToken cancellationToken)
+        {
+            var fieldTypeName = await GetFieldTypeNameAsync(fieldId, field, parsed, cancellationToken).ConfigureAwait(false);
+
+            if (!normalizationSettings.IsPipeDelimitedFieldType(fieldTypeName))
+                return value;
+
+            return NormalizePipeDelimitedValue(value);
+        }
+
+        private static string NormalizePipeDelimitedValue(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return value;
+
+            var values = value
+                .Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(item => item.Trim())
+                .Where(item => !string.IsNullOrWhiteSpace(item))
+                .ToArray();
+
+            return values.Length > 1 ? string.Join("|", values) : values.FirstOrDefault() ?? value;
+        }
+
+        private async Task<string> GetFieldTypeNameAsync(Guid fieldId, ParsedYamlField field, ParsedYamlItem parsed, CancellationToken cancellationToken)
+        {
+            if (fieldTypeNamesByFieldId.TryGetValue(fieldId, out var cached))
+                return cached;
+
+            var resolved = await ResolveFieldTypeNameAsync(fieldId, field, parsed, cancellationToken).ConfigureAwait(false);
+            fieldTypeNamesByFieldId[fieldId] = resolved;
+            return resolved;
+        }
+
+        private async Task<string> ResolveFieldTypeNameAsync(Guid fieldId, ParsedYamlField field, ParsedYamlItem parsed, CancellationToken cancellationToken)
+        {
+            if (!byId.TryGetValue(fieldId, out var record))
+                throw new InvalidOperationException($"Cannot resolve field definition '{fieldId:B}' because the item does not exist in the source repository.");
+
+            var definition = await parser.ParseAsync(record.FilePath).ConfigureAwait(false);
+            var typeName = ExtractFieldValue(definition, "Type");
+            if (string.IsNullOrWhiteSpace(typeName))
+                throw new InvalidOperationException($"Cannot resolve field definition '{fieldId:B}' because its Type field is missing or empty.");
+
+            return typeName.Trim();
+        }
+
+        private static string ExtractFieldValue(ParsedYamlItem parsed, string fieldName)
+        {
+            if (parsed == null || string.IsNullOrWhiteSpace(fieldName))
+                return string.Empty;
+
+            foreach (var field in parsed.SharedFields ?? new List<ParsedYamlField>())
+            {
+                if (IsFieldName(field, fieldName) && !string.IsNullOrWhiteSpace(field.Value))
+                    return field.Value;
+            }
+
+            foreach (var language in parsed.Languages ?? new List<ParsedYamlLanguage>())
+            {
+                foreach (var field in language.Fields ?? new List<ParsedYamlField>())
+                {
+                    if (IsFieldName(field, fieldName) && !string.IsNullOrWhiteSpace(field.Value))
+                        return field.Value;
+                }
+
+                foreach (var version in language.Versions ?? new List<ParsedYamlVersion>())
+                {
+                    foreach (var field in version.Fields ?? new List<ParsedYamlField>())
+                    {
+                        if (IsFieldName(field, fieldName) && !string.IsNullOrWhiteSpace(field.Value))
+                            return field.Value;
+                    }
+                }
+            }
+
+            return string.Empty;
+        }
+
+        private static bool IsFieldName(ParsedYamlField field, string fieldName)
+        {
+            return field != null &&
+                !string.IsNullOrWhiteSpace(fieldName) &&
+                !string.IsNullOrWhiteSpace(field.Hint) &&
+                string.Equals(field.Hint, fieldName, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string NormalizePath(string path)
@@ -438,7 +551,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return Path.GetFullPath(rooted);
         }
 
-        private static YamlSourceRepository CreateFileSystemRepository(string rootPath)
+        private static YamlSourceRepository CreateFileSystemRepository(string rootPath, FieldNormalizationSettings normalizationSettings)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
@@ -447,7 +560,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             if (!Directory.Exists(normalizedRoot))
                 throw new DirectoryNotFoundException($"Source YAML root not found: {normalizedRoot}");
 
-            return new YamlSourceRepository(string.Empty, normalizedRoot);
+            return new YamlSourceRepository(string.Empty, normalizedRoot, normalizationSettings);
         }
 
         private static async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken)
