@@ -32,8 +32,10 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
     public interface IFieldContainerTransform
     {
-        IFieldContainerTransform NormalizeVersion();
-        IFieldContainerTransform NormalizeVersion(int version);
+        IFieldContainerTransform NormalizeToFirst();
+        IFieldContainerTransform NormalizeToLatest();
+        IFieldContainerTransform NormalizeToVersion(int version);
+        IFieldContainerTransform NormalizeToPublished();
         IFieldContainerTransform RenameField(string fieldName, string newName);
         IFieldContainerTransform RenameFields(IDictionary<string, string> renameMap);
         IFieldContainerTransform MapField(string fieldName, Func<string, string> transform, string language = null, int? version = null);

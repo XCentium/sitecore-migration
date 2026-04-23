@@ -47,17 +47,17 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/templates/Feature/Workflow")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
+            .UpdateFields((c, f) => f.Latest().NormalizeToFirst())
 
             .Path("/sitecore/templates/Project")
             .DescendantsOnly()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
+            .UpdateFields((c, f) => f.Latest().NormalizeToFirst())
 
             .Path("/sitecore/templates/Branches/Project")
             .DescendantsOnly()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Branches/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
+            .UpdateFields((c, f) => f.Latest().NormalizeToFirst())
 
             //// Announcements
             //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()
@@ -1178,3 +1178,4 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
         }
     }
 }
+

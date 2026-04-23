@@ -11,6 +11,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public const string ResetValue = "[[Reset]]";
         public const string BlobSentinel = "[[Blob]]";
         public const string FirstVersionKey = "First";
+        public const string LatestVersionKey = "Latest";
+        public const string PublishedVersionKey = "Published";
 
         // Null until first use → omitted from JSON when null
         [JsonPropertyName("Shared")]
@@ -315,19 +317,34 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public FieldContainer NormalizeVersion()
+        public FieldContainer NormalizeToFirst()
         {
-            return NormalizeVersion(1);
+            return NormalizeToVersionKey(FirstVersionKey);
         }
 
-        public FieldContainer NormalizeVersion(int version)
+        public FieldContainer NormalizeToLatest()
         {
-            if (Versioned is null)
-                return this;
+            return NormalizeToVersionKey(LatestVersionKey);
+        }
 
+        public FieldContainer NormalizeToPublished()
+        {
+            return NormalizeToVersionKey(PublishedVersionKey);
+        }
+
+        public FieldContainer NormalizeToVersion(int version)
+        {
             var targetVersion = version > 0
                 ? version.ToString(CultureInfo.InvariantCulture)
                 : "1";
+
+            return NormalizeToVersionKey(targetVersion);
+        }
+
+        private FieldContainer NormalizeToVersionKey(string targetVersion)
+        {
+            if (Versioned is null)
+                return this;
 
             foreach (var lang in Versioned.Keys.ToList())
             {
@@ -339,7 +356,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 }
 
                 if (versions.Count != 1)
-                    throw new InvalidOperationException("NormalizeVersion requires each language to contain exactly one version. Call Latest(), First(), or Published() first.");
+                    throw new InvalidOperationException("NormalizeToFirst(), NormalizeToLatest(), NormalizeToPublished(), and NormalizeToVersion(int) require each language to contain exactly one version. Call Latest(), First(), or Published() first.");
 
                 var retained = versions.First();
                 var retainedFields = retained.Value is null
@@ -378,6 +395,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
         {
             if (string.Equals(version, FirstVersionKey, StringComparison.OrdinalIgnoreCase))
                 return 1;
+
+            if (string.Equals(version, PublishedVersionKey, StringComparison.OrdinalIgnoreCase))
+                return int.MaxValue - 1;
+
+            if (string.Equals(version, LatestVersionKey, StringComparison.OrdinalIgnoreCase))
+                return int.MaxValue;
 
             return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed

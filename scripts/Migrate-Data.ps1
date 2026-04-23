@@ -12,7 +12,7 @@ if ($null -ne $SourceDownloadHost) {
   $SourceDownloadHost = ([string]$SourceDownloadHost).Trim().TrimEnd('/')
   $uri = $null
   if (-not [Uri]::TryCreate($SourceDownloadHost, [UriKind]::Absolute, [ref]$uri)) {
-    throw "Source download host must be an absolute http or https URL."
+    throw "Source download host must be an absolute URL."
   }
 }
 
@@ -289,12 +289,23 @@ function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, 
   if ($blobUri.IsAbsoluteUri) {
     throw "Blob URL '$value' must be relative."
   }
-  $resolvedUri = [Uri]::new($baseUri, $blobUri.OriginalString)
+
+  $relativeValue = [string]$blobUri.OriginalString
+  $queryIndex = $relativeValue.IndexOf('?')
+  $query = $null
+  if ($queryIndex -ge 0) {
+    $query = $relativeValue.Substring($queryIndex + 1)
+    $relativeValue = $relativeValue.Substring(0, $queryIndex)
+  }
+
+  $relativeValue = $relativeValue.TrimStart('/')
+  $basePath = [string]$baseUri.AbsolutePath
+  if ([string]::IsNullOrWhiteSpace($basePath)) { $basePath = '/' }
+  $combinedPath = if ($basePath.EndsWith('/')) { $basePath + $relativeValue } else { $basePath.TrimEnd('/') + '/' + $relativeValue }
 
   $md5 = $null
-  $query = [string]$resolvedUri.Query
   if (-not [string]::IsNullOrWhiteSpace($query)) {
-    foreach ($pair in $query.TrimStart('?').Split('&')) {
+    foreach ($pair in $query.Split('&')) {
       if ($pair -match '^(?i)md5=([0-9a-f]{32})$') {
         $md5 = $Matches[1].ToLowerInvariant()
         break
@@ -302,7 +313,8 @@ function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, 
     }
   }
 
-  $builder = New-Object System.UriBuilder($baseUri.Scheme, $baseUri.Host, $baseUri.Port, $resolvedUri.AbsolutePath)
+  $builder = New-Object System.UriBuilder($baseUri.Scheme, $baseUri.Host, $baseUri.Port)
+  $builder.Path = $combinedPath
   $parts = New-Object System.Collections.Generic.List[string]
   $parts.Add("db=$([Uri]::EscapeDataString([string]$SourceDatabase))")
 
@@ -320,6 +332,70 @@ function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, 
 
   $builder.Query = if ($parts.Count -gt 0) { ($parts -join '&') } else { '' }
   return $builder.Uri.AbsoluteUri
+}
+
+function Resolve-LatestVersion($langItem){
+  if ($DryRun) { Write-Verbose "Would resolve latest version in '$($langItem.Language)'" ; return $langItem }
+
+  $lang = $langItem.Language
+  $current = $db.GetItem($langItem.ID, $lang)
+  if (-not $current) { return $null }
+
+  $versions = @()
+  try {
+    $versions = @($current.Versions.GetVersions() | Sort-Object { [int]$_.Version.Number })
+  } catch {
+    $versions = @($current)
+  }
+
+  if ($versions.Count -gt 0) {
+    return $versions[-1]
+  }
+
+  return Ensure-LanguageVersion $langItem $lang
+}
+
+function Resolve-PublishedVersion($langItem){
+  if ($DryRun) { Write-Verbose "Would resolve published version in '$($langItem.Language)'" ; return $langItem }
+
+  $lang = $langItem.Language
+  $current = $db.GetItem($langItem.ID, $lang)
+  if (-not $current) { return $null }
+
+  try {
+    $validVersion = $current.Publishing.GetValidVersion([DateTime]::UtcNow, $true)
+    if ($validVersion) {
+      return $validVersion
+    }
+  } catch {
+    Write-Verbose "GetValidVersion(DateTime,bool) failed for '$($current.Paths.FullPath)' in '$lang': $($_.Exception.Message)"
+  }
+  Write-Warning "No published version found for '$($current.Paths.FullPath)' in '$lang'; skipping."
+  return $null
+}
+
+function Resolve-TargetVersion($langItem, [string]$versionSelector) {
+  if ([string]::IsNullOrWhiteSpace($versionSelector)) { return $null }
+
+  if ($versionSelector -ieq 'First') {
+    return Resolve-FirstVersion $langItem
+  }
+
+  if ($versionSelector -ieq 'Latest') {
+    return Resolve-LatestVersion $langItem
+  }
+
+  if ($versionSelector -ieq 'Published') {
+    return Resolve-PublishedVersion $langItem
+  }
+
+  $parsedVersion = 0
+  if (-not [int]::TryParse($versionSelector, [ref]$parsedVersion)) {
+    Write-Warning "Unsupported target version selector '$versionSelector' on $($langItem.Paths.FullPath); skipping."
+    return $null
+  }
+
+  return Ensure-NumberedVersion $langItem $parsedVersion
 }
 
 function Download-Bytes([string]$url) {
@@ -582,11 +658,8 @@ function Handle-UpdateFields($cmd) {
     foreach ($lp in $fields.Versioned.PSObject.Properties) {
       $li = Ensure-LanguageVersion $item $lp.Name
       foreach ($vp in $lp.Value.PSObject.Properties) {
-        if ([string]$vp.Name -ieq 'First') {
-          $vi = Resolve-FirstVersion $li
-        } else {
-          $vi = Ensure-NumberedVersion $li ([int]$vp.Name)
-        }
+        $vi = Resolve-TargetVersion $li ([string]$vp.Name)
+        if (-not $vi) { continue }
         $applied += Apply-FieldMap $vi $vp.Value 'Versioned' ([string]$lp.Name) ([string]$vp.Name)
       }
     }

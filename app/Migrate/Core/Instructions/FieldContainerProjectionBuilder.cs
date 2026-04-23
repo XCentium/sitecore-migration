@@ -130,15 +130,28 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public IFieldContainerTransform NormalizeVersion()
+        public IFieldContainerTransform NormalizeToFirst()
         {
-            return NormalizeVersion(1);
+            operations.Add(container => container.NormalizeToFirst());
+            return this;
         }
 
-        public IFieldContainerTransform NormalizeVersion(int version)
+        public IFieldContainerTransform NormalizeToLatest()
+        {
+            operations.Add(container => container.NormalizeToLatest());
+            return this;
+        }
+
+        public IFieldContainerTransform NormalizeToVersion(int version)
         {
             var targetVersion = version > 0 ? version : 1;
-            operations.Add(container => container.NormalizeVersion(targetVersion));
+            operations.Add(container => container.NormalizeToVersion(targetVersion));
+            return this;
+        }
+
+        public IFieldContainerTransform NormalizeToPublished()
+        {
+            operations.Add(container => container.NormalizeToPublished());
             return this;
         }
 
