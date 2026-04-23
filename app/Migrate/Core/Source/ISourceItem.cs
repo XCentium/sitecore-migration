@@ -23,7 +23,7 @@ namespace Nevnet.Sitecore.Migration.Source
         Task<ISourceItem> ParentAsync(CancellationToken cancellationToken = default);
         Task<IReadOnlyList<ISourceItem>> ChildrenAsync(CancellationToken cancellationToken = default);
         Task<FieldContainer> GetFieldsAsync(CancellationToken cancellationToken = default);
-        Task<FieldContainer> GetFieldsAsync(string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false, CancellationToken cancellationToken = default);
+        Task<FieldContainer> GetFieldsAsync(string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default);
         Task<string> GetFieldValueAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<Guid>> GetReferenceIdsAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default);
         Task<ISourceItem> GetReferenceAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default);

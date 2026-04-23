@@ -17,10 +17,10 @@ namespace Nevnet.Sitecore.Migration.Source
             "__Created", "__Created by", "__Owner", "__Updated",
             "__Publish", "__Unpublish", "__Valid from", "__Valid to",
             "__Never publish", "__Masters", "__Standard values",
-            "__Icon", "__Help"
+            "__Icon", "__Help", "__Base template"
         };
 
-        public static async Task<FieldContainer> GetFieldsAsync(this ISourceItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false, CancellationToken cancellationToken = default)
+        public static async Task<FieldContainer> GetFieldsAsync(this ISourceItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default)
         {
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
@@ -33,13 +33,7 @@ namespace Nevnet.Sitecore.Migration.Source
                 if (string.IsNullOrWhiteSpace(fieldName))
                     return false;
 
-                if (!includeStandardValues && string.IsNullOrWhiteSpace(value))
-                    return false;
-
                 if (fieldNames != null && !fieldNames.Any(fn => fn.Equals(fieldName, StringComparison.OrdinalIgnoreCase)))
-                    return false;
-
-                if (fieldNames == null && fieldName.StartsWith("__", StringComparison.Ordinal) && !SystemFields.Contains(fieldName))
                     return false;
 
                 return true;

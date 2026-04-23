@@ -676,8 +676,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
             private static Task<FieldContainer> LoadDefaultFieldsAsync(ISourceItem item)
             {
-                return item.GetFieldsAsync(fieldNames: null, renameFields: null, includeStandardValues: false);
-            }
+            return item.GetFieldsAsync(fieldNames: null, renameFields: null);
+        }
 
         private static async Task<FieldContainer> BuildFieldsAsync(PathContext ctx, Func<FieldContainer, FieldContainer> transform)
         {

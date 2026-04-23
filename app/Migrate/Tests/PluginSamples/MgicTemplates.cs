@@ -17,6 +17,8 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/templates/Branches/Foundation/MGIC SXA")
             .Path("/sitecore/templates/Branches/Foundation/Multisite")
             .Path("/sitecore/templates/Branches/Feature/MGIC SXA")
+            .Path("/sitecore/templates/Global")
+            .Path("/sitecore/templates/MGIC")
             .Path("/sitecore/templates/Foundation/Assets")
             .Path("/sitecore/templates/Foundation/Content")
             .Path("/sitecore/templates/Foundation/Elements")
@@ -28,13 +30,32 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/templates/Foundation/SitecoreExtensions")
             .Path("/sitecore/templates/Foundation/Theming")
             .Path("/sitecore/templates/Foundation/Tools")
+
+            .Path("/sitecore/templates/Feature/Analytics")
+            .Path("/sitecore/templates/Feature/Articles")
+            .Path("/sitecore/templates/Feature/Careers")
+            .Path("/sitecore/templates/Feature/Components")
+            .Path("/sitecore/templates/Feature/Consumer")
+            .Path("/sitecore/templates/Feature/ConsumerSearch")
+            .Path("/sitecore/templates/Feature/Forms")
+            .Path("/sitecore/templates/Feature/Glossary")
+            .Path("/sitecore/templates/Feature/Metadata")
+            .Path("/sitecore/templates/Feature/MGIC SXA")
+            .Path("/sitecore/templates/Feature/Navigation")
+            .Path("/sitecore/templates/Feature/Readynest")
+            .Path("/sitecore/templates/Feature/Social")
+            .Path("/sitecore/templates/Feature/Workflow")
             .RootAndDescendants()
             .CreateItem()
             .UpdateFields((c, f) => f.Latest().NormalizeVersion())
 
+            .Path("/sitecore/templates/Project")
+            .DescendantsOnly()
+            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Project/mgic" : c.Item.ParentId.ToIDString()))
+            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
+
             .Path("/sitecore/templates/Branches/Project")
             .DescendantsOnly()
-            // When(...) is a block guard; before the first When, actions apply to all items in the current path scope.
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Branches/Project/mgic" : c.Item.ParentId.ToIDString()))
             .UpdateFields((c, f) => f.Latest().NormalizeVersion())
 
@@ -779,7 +800,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             //    fields: () =>
             //    {
             //        var fields = new FieldContainer().EnsureVersion("en", 1);
-            //        var quickLinks = i.Parent.GetFields(fieldNames: new[] { "Quick Links" }, includeStandardValues: true).Shared["Quick Links"];
+            //        var quickLinks = i.Parent.GetFields(fieldNames: new[] { "Quick Links" }).Shared["Quick Links"];
             //        var quickLinksSplit = quickLinks.Split('|');
             //        fields.SetShared("Fact Sheet", $"<link text=\"Fact Sheet\" anchor=\"\" linktype=\"internal\" class=\"\" title=\"Fact Sheet\" target=\"_blank\" querystring=\"\" id=\"{quickLinksSplit[0]}\" />");
             //        fields.SetShared("Commentary", $"<link text=\"Commentary\" anchor=\"\" linktype=\"internal\" class=\"\" title=\"Commentary\" target=\"_blank\" querystring=\"\" id=\"{quickLinksSplit[1]}\" />");
@@ -800,7 +821,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             //    fields: () =>
             //    {
             //        var fields = new FieldContainer().EnsureVersion("en", 1);
-            //        var quickLinks = i.Parent.GetFields(fieldNames: new[] { "Quick Links" }, includeStandardValues: true).Shared["Quick Links"];
+            //        var quickLinks = i.Parent.GetFields(fieldNames: new[] { "Quick Links" }).Shared["Quick Links"];
             //        var quickLinksSplit = quickLinks.Split('|');
             //        fields.SetShared("Prospectus", $"<link text=\"Prospectus\" anchor=\"\" linktype=\"internal\" class=\"\" title=\"Prospectus\" target=\"_blank\" querystring=\"\" id=\"{quickLinksSplit[0]}\" />");
             //        fields.SetShared("PRIIPS", $"<link text=\"KIID\" anchor=\"\" linktype=\"internal\" class=\"\" title=\"KIID\" target=\"_blank\" querystring=\"\" id=\"{quickLinksSplit[1]}\" />");

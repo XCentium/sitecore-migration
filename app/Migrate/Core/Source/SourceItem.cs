@@ -102,9 +102,9 @@ namespace Nevnet.Sitecore.Migration.Source
             return repository.GetFieldsAsync(Id, context, cancellationToken);
         }
 
-        public Task<FieldContainer> GetFieldsAsync(string[] fieldNames = null, Dictionary<string, string> renameFields = null, bool includeStandardValues = false, CancellationToken cancellationToken = default)
+        public Task<FieldContainer> GetFieldsAsync(string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default)
         {
-            return SourceItemExtensions.GetFieldsAsync(this, fieldNames, renameFields, includeStandardValues, cancellationToken);
+            return SourceItemExtensions.GetFieldsAsync(this, fieldNames, renameFields, cancellationToken);
         }
 
         public Task<string> GetFieldValueAsync(string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
