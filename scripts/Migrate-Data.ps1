@@ -69,10 +69,15 @@ function Read-Commands {
 
   if ($Url) {
     $tmp = [System.IO.Path]::GetTempFileName()
-    Write-Verbose "Downloading $Url ..."
-    $resp = Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $tmp -PassThru
-    Write-Verbose ("Downloaded {0:N0} bytes (content-type: {1})" -f (Get-Item $tmp).Length, $resp.ContentType)
-    return Read-NDJsonFile -Path $tmp
+    try {
+      Write-Verbose "Downloading $Url ..."
+      $resp = Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $tmp -PassThru
+      Write-Verbose ("Downloaded {0:N0} bytes (content-type: {1})" -f (Get-Item $tmp).Length, $resp.ContentType)
+      return Read-NDJsonFile -Path $tmp
+    }
+    finally {
+      if (Test-Path $tmp) { Remove-Item $tmp -Force }
+    }
   }
   elseif ($Path) {
     return Read-NDJsonFile -Path $Path
@@ -356,7 +361,7 @@ function Apply-XdtTransform([string]$baseXml, [string]$xdtXml) {
 
 # -------------------- field writer (short-circuiting) --------------------
 # Returns: integer count of fields actually changed (or would change in DryRun)
-function Apply-FieldMap($item, $map, [string]$SourceLanguage = $null, [string]$SourceVersion = $null){
+function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versioned')][string]$Scope = 'Shared', [string]$SourceLanguage = $null, [string]$SourceVersion = $null){
   if (-not $map) { return 0 }
 
   # Use a hashtable; keeps it simple and correct
@@ -364,7 +369,7 @@ function Apply-FieldMap($item, $map, [string]$SourceLanguage = $null, [string]$S
   $toReset = New-Object System.Collections.Generic.List[string]
   $changed = 0
 
-  if ($PSBoundParameters.ContainsKey('SourceVersion')) {
+  if ($Scope -eq 'Versioned') {
     $srcLangProp = $map.PSObject.Properties['__SrcLang']
     if ($srcLangProp -and -not [string]::IsNullOrWhiteSpace([string]$srcLangProp.Value)) {
       $SourceLanguage = [string]$srcLangProp.Value
@@ -414,6 +419,11 @@ function Apply-FieldMap($item, $map, [string]$SourceLanguage = $null, [string]$S
     try { $fldIsBlob = $fld.IsBlobField } catch { $fldIsBlob = $false }
 
     if ($fldIsBlob) {
+      if ($Scope -eq 'Unversioned') {
+        Write-Warning "Blob field '$name' on $($item.Paths.FullPath) is not supported in unversioned field maps; skipping."
+        continue
+      }
+
       if ($val -is [string] -and $val -ceq $RESET_SENTINEL) {
         if ($fld.HasValue) { $toReset.Add($name) }
         continue
@@ -421,18 +431,18 @@ function Apply-FieldMap($item, $map, [string]$SourceLanguage = $null, [string]$S
 
       if ($val -is [string]) {
         $expected = Get-Md5FromUrl $val
-        $sourceUrl = Resolve-SourceBlobUrl $val $SourceLanguage $SourceVersion
-        if (-not $sourceUrl) {
-          Write-Warning "Blob field '$name' on $($item.Paths.FullPath) could not be resolved from '$val'."
-          continue
-        }
-
         if ($expected) {
           $existing = Get-FieldBlobMD5 $fld
           if ($existing -and ($expected -eq $existing)) {
             Write-Verbose "Blob unchanged (md5 match) on $($item.Paths.FullPath)"
             continue
           }
+        }
+
+        $sourceUrl = Resolve-SourceBlobUrl $val $SourceLanguage $SourceVersion
+        if (-not $sourceUrl) {
+          Write-Warning "Blob field '$name' on $($item.Paths.FullPath) could not be resolved from '$val'."
+          continue
         }
 
         $bytes = Download-Bytes $sourceUrl
@@ -560,12 +570,12 @@ function Handle-UpdateFields($cmd) {
   $fields = $cmd.Fields
 
   if ($fields -and $fields.PSObject.Properties.Name -contains 'Shared' -and $fields.Shared) {
-    $applied += Apply-FieldMap $item $fields.Shared
+    $applied += Apply-FieldMap $item $fields.Shared 'Shared'
   }
   if ($fields -and $fields.PSObject.Properties.Name -contains 'Unversioned' -and $fields.Unversioned) {
     foreach ($lp in $fields.Unversioned.PSObject.Properties) {
       $li = Ensure-LanguageVersion $item $lp.Name
-      $applied += Apply-FieldMap $li $lp.Value
+      $applied += Apply-FieldMap $li $lp.Value 'Unversioned'
     }
   }
   if ($fields -and $fields.PSObject.Properties.Name -contains 'Versioned' -and $fields.Versioned) {
@@ -577,7 +587,7 @@ function Handle-UpdateFields($cmd) {
         } else {
           $vi = Ensure-NumberedVersion $li ([int]$vp.Name)
         }
-        $applied += Apply-FieldMap $vi $vp.Value ([string]$lp.Name) ([string]$vp.Name)
+        $applied += Apply-FieldMap $vi $vp.Value 'Versioned' ([string]$lp.Name) ([string]$vp.Name)
       }
     }
   }
