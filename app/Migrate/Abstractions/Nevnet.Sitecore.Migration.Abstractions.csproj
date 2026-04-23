@@ -23,8 +23,7 @@
     <Compile Include="..\Core\Instructions\FieldContainer.cs" Link="Instructions\FieldContainer.cs" />
     <Compile Include="..\Core\Instructions\FieldContainerProjectionBuilder.cs" Link="Instructions\FieldContainerProjectionBuilder.cs" />
     <Compile Include="Instructions\ItemInstruction.cs" />
-    <Compile Include="Instructions\FieldContainerDownloadHostExtensions.cs" />
-    <Compile Include="Instructions\BlobDownloadRequest.cs" />
+    <Compile Include="Instructions\FieldContainerBlobExtensions.cs" />
     <Compile Include="..\Core\Instructions\IPathContext.cs" Link="Instructions\IPathContext.cs" />
     <Compile Include="..\Core\Instructions\InstructionBuilderContracts.cs" Link="Instructions\InstructionBuilderContracts.cs" />
     <Compile Include="..\Core\Plugins\MigrationEntryAttribute.cs" Link="Plugins\MigrationEntryAttribute.cs" />

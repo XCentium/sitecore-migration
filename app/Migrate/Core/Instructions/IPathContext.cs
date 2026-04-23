@@ -16,12 +16,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
         bool IncludeChildren { get; }
         bool IncludeDescendants { get; }
         bool EnableFieldCache { get; }
-        string DownloadHost { get; }
         IReadOnlyDictionary<Guid, FieldContainer> FieldCache { get; }
         string Path { get; }
 
-        void QueueBlobDownloadRequest(BlobDownloadRequest request);
-        IReadOnlyList<BlobDownloadRequest> DequeueBlobDownloadRequests();
         Task<FieldContainer> GetOrAddFieldsAsync(Guid id, Func<Task<FieldContainer>> loader, CancellationToken cancellationToken = default);
     }
 }

@@ -3,8 +3,22 @@
   [string]$Path = $null,        # Local path (NDJSON)
   [switch]$DryRun = $false,     # Preview only
   [string]$Database = "master", # Target DB
+  [string]$SourceDownloadHost = $null,
+  [string]$SourceDatabase = $null,
   [switch]$VerboseOutput = $true
 )
+
+if ($null -ne $SourceDownloadHost) {
+  $SourceDownloadHost = ([string]$SourceDownloadHost).Trim().TrimEnd('/')
+  $uri = $null
+  if (-not [Uri]::TryCreate($SourceDownloadHost, [UriKind]::Absolute, [ref]$uri)) {
+    throw "Source download host must be an absolute http or https URL."
+  }
+}
+
+if ($null -ne $SourceDatabase) {
+  $SourceDatabase = ([string]$SourceDatabase).Trim()
+}
 
 $RESET_SENTINEL = '[[Reset]]'
 $XDT_SENTINEL = '[[XDT]]'
@@ -255,6 +269,54 @@ function Get-Md5FromUrl([string]$url) {
   return $null
 }
 
+function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, [string]$sourceVersion = $null) {
+  if ([string]::IsNullOrWhiteSpace($value)) { return $null }
+  $host = [string]$SourceDownloadHost
+  if ([string]::IsNullOrWhiteSpace($host)) {
+    throw "Source download host is not configured."
+  }
+  if ([string]::IsNullOrWhiteSpace([string]$SourceDatabase)) {
+    throw "Source database is not configured."
+  }
+
+  $baseUri = [Uri]::new($host, [UriKind]::Absolute)
+  $blobUri = [Uri]::new($value, [UriKind]::RelativeOrAbsolute)
+  if ($blobUri.IsAbsoluteUri) {
+    throw "Blob URL '$value' must be relative."
+  }
+  $resolvedUri = [Uri]::new($baseUri, $blobUri.OriginalString)
+
+  $md5 = $null
+  $query = [string]$resolvedUri.Query
+  if (-not [string]::IsNullOrWhiteSpace($query)) {
+    foreach ($pair in $query.TrimStart('?').Split('&')) {
+      if ($pair -match '^(?i)md5=([0-9a-f]{32})$') {
+        $md5 = $Matches[1].ToLowerInvariant()
+        break
+      }
+    }
+  }
+
+  $builder = New-Object System.UriBuilder($baseUri.Scheme, $baseUri.Host, $baseUri.Port, $resolvedUri.AbsolutePath)
+  $parts = New-Object System.Collections.Generic.List[string]
+  $parts.Add("db=$([Uri]::EscapeDataString([string]$SourceDatabase))")
+
+  if (-not [string]::IsNullOrWhiteSpace($sourceLanguage)) {
+    $parts.Add("sc_lang=$([Uri]::EscapeDataString($sourceLanguage))")
+  }
+
+  if (-not [string]::IsNullOrWhiteSpace($sourceVersion)) {
+    $parts.Add("vs=$([Uri]::EscapeDataString($sourceVersion))")
+  }
+
+  if (-not [string]::IsNullOrWhiteSpace($md5)) {
+    $parts.Add("md5=$md5")
+  }
+
+  $builder.Query = if ($parts.Count -gt 0) { ($parts -join '&') } else { '' }
+  return $builder.Uri.AbsoluteUri
+}
+
 function Download-Bytes([string]$url) {
   if (-not $url) { return $null }
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -294,7 +356,7 @@ function Apply-XdtTransform([string]$baseXml, [string]$xdtXml) {
 
 # -------------------- field writer (short-circuiting) --------------------
 # Returns: integer count of fields actually changed (or would change in DryRun)
-function Apply-FieldMap($item, $map){
+function Apply-FieldMap($item, $map, [string]$SourceLanguage = $null, [string]$SourceVersion = $null){
   if (-not $map) { return 0 }
 
   # Use a hashtable; keeps it simple and correct
@@ -302,9 +364,22 @@ function Apply-FieldMap($item, $map){
   $toReset = New-Object System.Collections.Generic.List[string]
   $changed = 0
 
+  if ($PSBoundParameters.ContainsKey('SourceVersion')) {
+    $srcLangProp = $map.PSObject.Properties['__SrcLang']
+    if ($srcLangProp -and -not [string]::IsNullOrWhiteSpace([string]$srcLangProp.Value)) {
+      $SourceLanguage = [string]$srcLangProp.Value
+    }
+
+    $srcVerProp = $map.PSObject.Properties['__SrcVer']
+    if ($srcVerProp -and -not [string]::IsNullOrWhiteSpace([string]$srcVerProp.Value)) {
+      $SourceVersion = [string]$srcVerProp.Value
+    }
+  }
+
   foreach ($p in $map.PSObject.Properties) {
     $name = [string]$p.Name
     $val  = $p.Value
+    if ($name -ieq '__SrcLang' -or $name -ieq '__SrcVer') { continue }
     $fld  = $item.Fields[$name]
     if (-not $fld) { Write-Warning "[$($item.Paths.FullPath)] missing field '$name' (skipping)"; continue }
 
@@ -344,32 +419,33 @@ function Apply-FieldMap($item, $map){
         continue
       }
 
-      if ($val -is [string] -and $val -match '^(?i)https?://') {
+      if ($val -is [string]) {
         $expected = Get-Md5FromUrl $val
-        $existing = Get-FieldBlobMD5 $fld
-        if ($expected -and $existing -and ($expected -eq $existing)) {
-          Write-Verbose "Blob unchanged (md5 match) on $($item.Paths.FullPath)"
-        } else {
-          $bytes = Download-Bytes $val
-          if ($bytes) {
-            if (-not $expected) {
-              $existing = Get-FieldBlobMD5 $fld
-              $newHash  = Get-MD5HexFromBytes $bytes
-              if ($existing -and $newHash -eq $existing) {
-                Write-Verbose "Blob unchanged after download (md5 match) on $($item.Paths.FullPath)"
-                continue
-              }
-            }
-            if (Attach-MediaBytes $item $bytes) {
-                [void]$changed++
-            }
-          } else {
-            Write-Warning "Blob URL unreadable for $($item.Paths.FullPath): $val"
+        $sourceUrl = Resolve-SourceBlobUrl $val $SourceLanguage $SourceVersion
+        if (-not $sourceUrl) {
+          Write-Warning "Blob field '$name' on $($item.Paths.FullPath) could not be resolved from '$val'."
+          continue
+        }
+
+        if ($expected) {
+          $existing = Get-FieldBlobMD5 $fld
+          if ($existing -and ($expected -eq $existing)) {
+            Write-Verbose "Blob unchanged (md5 match) on $($item.Paths.FullPath)"
+            continue
           }
+        }
+
+        $bytes = Download-Bytes $sourceUrl
+        if ($bytes) {
+          if (Attach-MediaBytes $item $bytes) {
+            [void]$changed++
+          }
+        } else {
+          Write-Warning "Blob URL unreadable for $($item.Paths.FullPath): $sourceUrl"
         }
         continue
       } else {
-        Write-Warning "Blob field '$name' expects a URL or '[[Reset]]'; got '$val'"
+        Write-Warning "Blob field '$name' expects a relative URL or '[[Reset]]'; got '$val'"
         continue
       }
     }
@@ -501,7 +577,7 @@ function Handle-UpdateFields($cmd) {
         } else {
           $vi = Ensure-NumberedVersion $li ([int]$vp.Name)
         }
-        $applied += Apply-FieldMap $vi $vp.Value
+        $applied += Apply-FieldMap $vi $vp.Value ([string]$lp.Name) ([string]$vp.Name)
       }
     }
   }

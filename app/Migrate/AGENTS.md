@@ -18,7 +18,6 @@ The active build is `Migrate.exe` for `generate-instructions` and `build-index`.
 - `dotnet build ..\Nevnet.Sitecore.Migration.sln -c Release` produces the Release output under the `Cli` project folder.
 - `Migrate.exe` runs the source-driven CLI; pass the required command-line arguments for the selected command before executing it.
 - `--provider` defaults to `yaml` for the source-driven commands. The CLI selects a provider-neutral source adapter by name instead of binding directly to YAML creation code.
-- `--download-host` is a path-scoped default for media/blob URL projection. Custom generator code can override it with `WithDownloadHost(...)` on the current path.
 - `--plugin-assembly` and `--entry-point` are the extension hooks for custom generator methods that receive `IMigrationBuilder`. If `--plugin-assembly` is omitted, the CLI checks already-loaded AppDomain assemblies and then a local `plugins` folder for attributed entry points.
 - The repo includes `app/Migrate/Tests` as a sample plugin-style assembly that references `Nevnet.Sitecore.Migration` and uses `[MigrationEntry]`.
 - The source repositories are async all the way. YAML targets `netstandard2.0` and uses async file streams for reads and writes; avoid adding sync file I/O back into the provider layer.

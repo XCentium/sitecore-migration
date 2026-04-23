@@ -11,8 +11,6 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
         [MigrationEntry("MgicMediaLibrary")]
         public static void Migrate(IMigrationBuilder generator)
         {
-            var databaseName = "web_legacy";
-
             generator
 
             .Path("/sitecore/media library/Themes/MGIC")
@@ -37,18 +35,18 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/media library/TMC logo")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields((c, f) => f.Latest().WithDownloadHost(c, c.DownloadHost, databaseName).NormalizeVersion())
+            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
 
             .Path("/sitecore/media library/Project/MGIC/LOHub")
             .Path("/sitecore/media library/Project/MGIC/shared")
             .RootAndDescendants()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Id == c.RootId ? "/sitecore/media library/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields((c, f) => f.Latest().WithDownloadHost(c, c.DownloadHost, databaseName).NormalizeVersion())
+            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
 
             .Path("/sitecore/media library/Project/MGIC/MGIC")
             .DescendantsOnly()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Id == c.RootId ? "/sitecore/media library/Project/mgic/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields((c, f) => f.Latest().WithDownloadHost(c, c.DownloadHost, databaseName).NormalizeVersion())
+            .UpdateFields((c, f) => f.Latest().NormalizeVersion())
 
             ;
         }

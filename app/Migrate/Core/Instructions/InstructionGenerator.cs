@@ -6,10 +6,9 @@ using Nevnet.Sitecore.Migration.Source;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
-    internal sealed class PathContext : IPathContext
-    {
-        private readonly Dictionary<Guid, FieldContainer> fieldCache = new Dictionary<Guid, FieldContainer>();
-        private readonly BlobDownloadPlan blobDownloadPlan = new BlobDownloadPlan();
+        internal sealed class PathContext : IPathContext
+        {
+            private readonly Dictionary<Guid, FieldContainer> fieldCache = new Dictionary<Guid, FieldContainer>();
 
         internal PathContext(RootSpec spec, string rootPath = null)
         {
@@ -17,34 +16,22 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 throw new ArgumentNullException(nameof(spec));
 
             RootPath = rootPath ?? string.Empty;
-            IncludeRoot = spec.IncludeRoot;
-            IncludeChildren = spec.IncludeChildren;
-            IncludeDescendants = spec.IncludeDescendants;
-            EnableFieldCache = !spec.DisableFieldCache;
-            DownloadHost = spec.DownloadHost;
-        }
+                IncludeRoot = spec.IncludeRoot;
+                IncludeChildren = spec.IncludeChildren;
+                IncludeDescendants = spec.IncludeDescendants;
+                EnableFieldCache = !spec.DisableFieldCache;
+            }
 
         public ISourceItem Item { get; internal set; }
         public ISourceItem RootItem { get; internal set; }
         public string RootPath { get; internal set; }
         public Guid? RootId { get; internal set; }
         public bool IncludeRoot { get; internal set; }
-        public bool IncludeChildren { get; internal set; }
-        public bool IncludeDescendants { get; internal set; }
-        public bool EnableFieldCache { get; internal set; }
-        public string DownloadHost { get; internal set; }
-        public IReadOnlyDictionary<Guid, FieldContainer> FieldCache => fieldCache;
-        public string Path => RootPath;
-
-        public void QueueBlobDownloadRequest(BlobDownloadRequest request)
-        {
-            blobDownloadPlan.Queue(request);
-        }
-
-        public IReadOnlyList<BlobDownloadRequest> DequeueBlobDownloadRequests()
-        {
-            return blobDownloadPlan.DequeueAll();
-        }
+            public bool IncludeChildren { get; internal set; }
+            public bool IncludeDescendants { get; internal set; }
+            public bool EnableFieldCache { get; internal set; }
+            public IReadOnlyDictionary<Guid, FieldContainer> FieldCache => fieldCache;
+            public string Path => RootPath;
 
         public async Task<FieldContainer> GetOrAddFieldsAsync(Guid id, Func<Task<FieldContainer>> loader, System.Threading.CancellationToken cancellationToken = default)
         {
@@ -74,16 +61,15 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public Func<PathContext, Task<IEnumerable<IInstruction>>> Action { get; }
     }
 
-    internal sealed class RootSpec
-    {
-        public bool IncludeRoot { get; set; }
-        public bool IncludeChildren { get; set; }
-        public bool IncludeDescendants { get; set; }
-        public bool DisableFieldCache { get; set; }
-        public string DownloadHost { get; set; }
-        public List<RootSelector> Roots { get; } = new List<RootSelector>();
-        public List<Rule> Rules { get; } = new List<Rule>();
-    }
+        internal sealed class RootSpec
+        {
+            public bool IncludeRoot { get; set; }
+            public bool IncludeChildren { get; set; }
+            public bool IncludeDescendants { get; set; }
+            public bool DisableFieldCache { get; set; }
+            public List<RootSelector> Roots { get; } = new List<RootSelector>();
+            public List<Rule> Rules { get; } = new List<Rule>();
+        }
 
     internal sealed class RootSelector
     {
@@ -94,13 +80,11 @@ namespace Nevnet.Sitecore.Migration.Instructions
     internal sealed class InstructionGenerator : IMigrationBuilder
     {
         private readonly ISourceRepository repository;
-        private readonly string defaultDownloadHost;
         private readonly List<RootSpec> specs = new List<RootSpec>();
 
-        internal InstructionGenerator(ISourceRepository repository, string downloadHost = null)
+        internal InstructionGenerator(ISourceRepository repository)
         {
             this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
-            defaultDownloadHost = NormalizeDownloadHost(downloadHost);
         }
 
         public IRootStage Path(string path)
@@ -137,10 +121,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         private IRootStage Start(string path)
         {
-            var spec = new RootSpec
-            {
-                DownloadHost = defaultDownloadHost
-            };
+            var spec = new RootSpec();
 
             specs.Add(spec);
             AddRoot(spec, null, path);
@@ -149,10 +130,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         private IRootStage Start(params string[] paths)
         {
-            var spec = new RootSpec
-            {
-                DownloadHost = defaultDownloadHost
-            };
+            var spec = new RootSpec();
 
             specs.Add(spec);
             AddRoots(spec, paths);
@@ -161,10 +139,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
         private IRootStage Start(ISourceItem root)
         {
-            var spec = new RootSpec
-            {
-                DownloadHost = defaultDownloadHost
-            };
+            var spec = new RootSpec();
 
             specs.Add(spec);
             AddRoot(spec, root, root.Path);
@@ -175,7 +150,6 @@ namespace Nevnet.Sitecore.Migration.Instructions
         {
             return new RootSpec
             {
-                DownloadHost = template?.DownloadHost ?? defaultDownloadHost,
                 DisableFieldCache = template?.DisableFieldCache ?? false
             };
         }
@@ -231,21 +205,6 @@ namespace Nevnet.Sitecore.Migration.Instructions
             });
         }
 
-        private static string NormalizeDownloadHost(string downloadHost)
-        {
-            if (string.IsNullOrWhiteSpace(downloadHost))
-                return null;
-
-            var trimmed = downloadHost.Trim().TrimEnd('/');
-            if (Uri.TryCreate(trimmed, UriKind.Absolute, out _))
-                return trimmed;
-
-            if (trimmed.Contains("://"))
-                return trimmed;
-
-            return $"https://{trimmed.TrimStart('/')}";
-        }
-
         internal async Task<IEnumerable<IInstruction>> ExecuteInternalAsync()
         {
             var instructions = new List<IInstruction>();
@@ -273,9 +232,9 @@ namespace Nevnet.Sitecore.Migration.Instructions
                     if (string.IsNullOrWhiteSpace(ctx.RootPath))
                         ctx.RootPath = root.Path;
 
-                    foreach (var item in await EnumerateAsync(spec, ctx, root).ConfigureAwait(false))
-                    {
-                        ctx.Item = item;
+                foreach (var item in await EnumerateAsync(spec, ctx, root).ConfigureAwait(false))
+                {
+                    ctx.Item = item;
                         foreach (var rule in spec.Rules)
                         {
                             if (!await rule.Predicate(ctx).ConfigureAwait(false))
@@ -684,7 +643,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             var currentFields = await LoadDefaultFieldsAsync(ctx.Item).ConfigureAwait(false);
 
             var projected = transform(currentFields) ?? currentFields;
-                    projected = await projected.ResolveDownloadHostAsync(ctx, ctx?.DownloadHost).ConfigureAwait(false);
+            projected = await projected.ResolveBlobSentinelsAsync(ctx).ConfigureAwait(false);
 
             return projected;
         }

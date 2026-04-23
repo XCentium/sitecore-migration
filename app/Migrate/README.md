@@ -15,13 +15,13 @@ The tool is command-line driven. There is no interactive menu.
 ## Usage
 
 ```text
-Migrate.exe generate-instructions --source <root> --output <file> --entry-point <name> [--download-host <host>] [--index <file>] [--provider <name>] [--plugin-assembly <dll>]
+Migrate.exe generate-instructions --source <root> --output <file> --entry-point <name> [--index <file>] [--provider <name>] [--plugin-assembly <dll>]
 Migrate.exe build-index --source <root> --output <file> [--provider <name>]
 Migrate.exe --help
 ```
 
 Short aliases by command:
-- `generate-instructions`: `--source` / `-s`, `--output` / `-o`, `--index` / `-i`, `--download-host` / `-d`, `--provider` / `-p`, `--plugin-assembly` / `-a`, `--entry-point` / `-e`
+- `generate-instructions`: `--source` / `-s`, `--output` / `-o`, `--index` / `-i`, `--provider` / `-p`, `--plugin-assembly` / `-a`, `--entry-point` / `-e`
 - `build-index`: `--source` / `-s`, `--output` / `-o`, `--provider` / `-p`
 
 Notes:
@@ -29,7 +29,6 @@ Notes:
 - `generate-instructions` requires an explicit `--output` path.
 - `build-index` requires an explicit `--output` path.
 - `--provider` defaults to `yaml`. The CLI resolves a provider-neutral source adapter by name, so the host stays agnostic even as more backends are added.
-- `--download-host` sets the default host for media/blob URL projection. A path-specific `WithDownloadHost(...)` can override it inside custom generator code.
 - `--plugin-assembly` and `--entry-point` let you load a custom generator method from a referenced DLL. `--entry-point` is required. If you omit `--plugin-assembly`, the CLI first checks already-loaded AppDomain assemblies and then scans a local `plugins` folder for attributed entry points. Plugin methods configure `IMigrationBuilder`; the runtime owns execution.
 - `generate-instructions --index` hydrates lookups from a protobuf cache instead of scanning YAML first.
 - `When(...)` is a block guard. Actions before the first `When(...)` run for every item, and a later `When(...)` keeps applying until the next `When(...)` or `Path(...)`.

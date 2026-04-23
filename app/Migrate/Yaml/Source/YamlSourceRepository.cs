@@ -419,8 +419,16 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             foreach (var shared in parsed.SharedFields)
             {
                 var name = shared.Hint ?? shared.Id?.ToString("B");
-                if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
-                    fields.SetShared(name, await NormalizeFieldValueAsync(parsed, shared, shared.Value, context, cancellationToken).ConfigureAwait(false));
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                if (IsBlobField(shared))
+                {
+                    fields.SetShared(name, FieldContainer.BlobSentinel);
+                    continue;
+                }
+
+                fields.SetShared(name, await NormalizeFieldValueAsync(parsed, shared, shared.Value, context, cancellationToken).ConfigureAwait(false));
             }
 
             foreach (var language in parsed.Languages)
@@ -428,8 +436,13 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 foreach (var field in language.Fields)
                 {
                     var name = field.Hint ?? field.Id?.ToString("B");
-                    if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
-                        fields.SetUnversioned(language.Language, name, await NormalizeFieldValueAsync(parsed, field, field.Value, context, cancellationToken).ConfigureAwait(false));
+                    if (string.IsNullOrWhiteSpace(name))
+                        continue;
+
+                    if (IsBlobField(field))
+                        throw new InvalidOperationException($"Blob fields are not supported in unversioned scope on '{parsed?.Path ?? parsed?.FilePath ?? "(unknown)"}'.");
+
+                    fields.SetUnversioned(language.Language, name, await NormalizeFieldValueAsync(parsed, field, field.Value, context, cancellationToken).ConfigureAwait(false));
                 }
 
                 foreach (var version in language.Versions)
@@ -437,13 +450,28 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                     foreach (var field in version.Fields)
                     {
                         var name = field.Hint ?? field.Id?.ToString("B");
-                        if (!string.IsNullOrWhiteSpace(name) && !string.Equals(name, "Blob", StringComparison.OrdinalIgnoreCase))
-                            fields.SetVersioned(language.Language, version.Version.ToString(CultureInfo.InvariantCulture), name, await NormalizeFieldValueAsync(parsed, field, field.Value, context, cancellationToken).ConfigureAwait(false));
+                        if (string.IsNullOrWhiteSpace(name))
+                            continue;
+
+                        if (IsBlobField(field))
+                        {
+                            fields.SetVersioned(language.Language, version.Version.ToString(CultureInfo.InvariantCulture), name, FieldContainer.BlobSentinel);
+                            continue;
+                        }
+
+                        fields.SetVersioned(language.Language, version.Version.ToString(CultureInfo.InvariantCulture), name, await NormalizeFieldValueAsync(parsed, field, field.Value, context, cancellationToken).ConfigureAwait(false));
                     }
                 }
             }
 
             return fields.Prune();
+        }
+
+        private static bool IsBlobField(ParsedYamlField field)
+        {
+            return field != null &&
+                field.IsBlobField &&
+                string.Equals(field.Hint, "Blob", StringComparison.OrdinalIgnoreCase);
         }
 
         private Task<string> NormalizeFieldValueAsync(ParsedYamlItem parsed, ParsedYamlField field, string value, IPathContext context, CancellationToken cancellationToken)

@@ -9,6 +9,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
     public sealed class FieldContainer
     {
         public const string ResetValue = "[[Reset]]";
+        public const string BlobSentinel = "[[Blob]]";
         public const string FirstVersionKey = "First";
 
         // Null until first use → omitted from JSON when null
@@ -341,9 +342,19 @@ namespace Nevnet.Sitecore.Migration.Instructions
                     throw new InvalidOperationException("NormalizeVersion requires each language to contain exactly one version. Call Latest(), First(), or Published() first.");
 
                 var retained = versions.First();
+                var retainedFields = retained.Value is null
+                    ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string>(retained.Value, StringComparer.OrdinalIgnoreCase);
+
+                if (!string.Equals(retained.Key, targetVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    retainedFields["__SrcLang"] = lang;
+                    retainedFields["__SrcVer"] = retained.Key;
+                }
+
                 Versioned[lang] = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
                 {
-                    [targetVersion] = retained.Value
+                    [targetVersion] = retainedFields
                 };
             }
 

@@ -21,12 +21,12 @@ namespace Nevnet.Sitecore.Migration.Tasks
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public async Task RunAsync(ISourceRepository sourceRepository, string fileName, string downloadHostValue = null, string pluginAssemblyPath = null, string entryPoint = null)
+        public async Task RunAsync(ISourceRepository sourceRepository, string fileName, string pluginAssemblyPath = null, string entryPoint = null)
         {
             if (sourceRepository == null)
                 throw new ArgumentNullException(nameof(sourceRepository));
 
-            var generator = new InstructionGenerator(sourceRepository, downloadHostValue);
+            var generator = new InstructionGenerator(sourceRepository);
 
             generator = await MigrationPluginInvoker.InvokeAsync(generator, pluginAssemblyPath, entryPoint).ConfigureAwait(false);
 

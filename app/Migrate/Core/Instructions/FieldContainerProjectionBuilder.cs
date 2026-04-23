@@ -171,15 +171,6 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public IFieldContainerTransform WithDownloadHost(IPathContext context, string downloadHost, string databaseName)
-        {
-            if (string.IsNullOrWhiteSpace(downloadHost))
-                return this;
-
-            operations.Add(container => container.WithDownloadHost(context, downloadHost, databaseName));
-            return this;
-        }
-
         public IFieldContainerTransform MapField(string fieldName, Func<string, string> transform, string language = null, int? version = null)
         {
             if (string.IsNullOrWhiteSpace(fieldName) || transform == null)

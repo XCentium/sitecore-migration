@@ -58,11 +58,6 @@ namespace Nevnet.Sitecore.Migration.Cli
                 Description = "NDJSON output file.",
                 Required = true
             };
-            var downloadHostOption = new Option<string>("--download-host")
-            {
-                Description = "Host used for blob/media URLs."
-            };
-            downloadHostOption.Aliases.Add("-d");
             var indexOption = new Option<string>("--index")
             {
                 Description = "Optional protobuf index cache to hydrate from."
@@ -90,7 +85,6 @@ namespace Nevnet.Sitecore.Migration.Cli
 
             command.Add(sourceOption);
             command.Add(outputOption);
-            command.Add(downloadHostOption);
             command.Add(indexOption);
             command.Add(pluginAssemblyOption);
             command.Add(entryPointOption);
@@ -100,7 +94,6 @@ namespace Nevnet.Sitecore.Migration.Cli
             {
                 var source = parseResult.GetValue(sourceOption);
                 var output = parseResult.GetValue(outputOption);
-                var downloadHost = parseResult.GetValue(downloadHostOption);
                 var index = parseResult.GetValue(indexOption);
                 var pluginAssemblyPath = parseResult.GetValue(pluginAssemblyOption);
                 var entryPoint = parseResult.GetValue(entryPointOption);
@@ -110,7 +103,7 @@ namespace Nevnet.Sitecore.Migration.Cli
                 var logger = services.GetRequiredService<ILogger<Program>>();
                 var repository = await CreateSourceRepositoryAsync(services, providerName, source, index);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
-                await task.RunAsync(repository, output, downloadHost, pluginAssemblyPath, entryPoint);
+                await task.RunAsync(repository, output, pluginAssemblyPath, entryPoint);
             });
 
             return command;

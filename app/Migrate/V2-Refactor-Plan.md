@@ -34,7 +34,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Set the active build to `AnyCPU` with `Prefer32Bit = false`.
 - Moved the DacFx/SQL path into a separate host and task library so the source-driven CLI can stay lean.
 - Added `--provider` / `-p` to the source-driven commands, defaulting to `yaml`.
-- Added path-scoped download-host overrides plus a plugin entry-point hook for custom generator assemblies, including async plugin setup support.
+- Added a plugin entry-point hook for custom generator assemblies, including async plugin setup support.
 - Added `app/Migrate/Tests` as a sample plugin-style assembly for attributed migration entry points.
 - Converted the active source contract to async all the way so future remote providers can share the same shape; the YAML provider now uses async file-stream reads and writes on `netstandard2.0`.
 - Multi-targeted the CLI and sample plugin projects for `net481;net8.0`.
@@ -46,7 +46,6 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - `When(...)` now behaves as a block guard: actions before the first `When(...)` apply to all items, and a later `When(...)` remains active until the next `When(...)` or `Path(...)`.
 - The protobuf cache stores lookup state only; it does not replace the YAML files for lazy field hydration.
 - Field names currently come from YAML `Hint` values when present, with a fallback in code for malformed files.
-- `--download-host` is the default media/blob URL host for the current path scope. `WithDownloadHost(...)` can override it inside custom generator code.
 - The custom generator hook uses an attributed method in an external assembly and configures `IMigrationBuilder`; the runtime owns execution. If no plugin assembly is specified, the CLI checks already-loaded AppDomain assemblies first and then scans a local `plugins` folder for attributed entry points.
 - `app/Migrate/Tests` is a sample plugin-style assembly you can use to exercise the extension path without coupling the CLI to the implementation.
 - The YAML provider targets `netstandard2.0` and keeps async file I/O on that path.
