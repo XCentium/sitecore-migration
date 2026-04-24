@@ -80,6 +80,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
         IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
+        IThenStage AsParallel(int maxDegreeOfParallelism = 0);
         IRootStage Path(string path);
         IRootStage Path(params string[] paths);
         IRootStage Path(ISourceItem root);
@@ -100,6 +101,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
         IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
+        IThenStage AsParallel(int maxDegreeOfParallelism = 0);
     }
 
     public interface IThenStage
@@ -117,6 +119,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
         IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
+        IThenStage AsParallel(int maxDegreeOfParallelism = 0);
         IWhenStage When(Func<IPathContext, bool> predicate);
         IWhenStage When(Func<IPathContext, FieldContainer, bool> predicate);
         IRootStage Path(string path);

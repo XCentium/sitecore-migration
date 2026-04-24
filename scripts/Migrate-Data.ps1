@@ -5,6 +5,7 @@
   [string]$Database = "master", # Target DB
   [string]$SourceDownloadHost = $null,
   [string]$SourceDatabase = $null,
+  [switch]$ForceBlobUpdate = $false,
   [switch]$VerboseOutput = $true
 )
 
@@ -183,18 +184,33 @@ function Resolve-UniqueName($parent, [string]$desired, $selfId) {
   return $name
 }
 
+function Get-SortedItemVersions($languageItem) {
+  if (-not $languageItem) { return @() }
+  try {
+    return @($languageItem.Versions.GetVersions() | Sort-Object { [int]$_.Version.Number })
+  } catch {
+    Write-Verbose "Could not enumerate versions for '$($languageItem.Paths.FullPath)' ($($languageItem.Language)): $($_.Exception.Message)"
+    return @()
+  }
+}
+
 function Ensure-LanguageVersion($item, [string]$langName){
   $lang = [Sitecore.Globalization.Language]::Parse($langName)
   $li = $db.GetItem($item.ID, $lang)
-  if ($li -and $li.Versions.Count -gt 0) { return $li }
-  if ($DryRun) { Write-Verbose "Would ensure version 1 in '$langName'"; return $db.GetItem($item.ID, $lang) }
+  $versions = @(Get-SortedItemVersions $li)
+  if ($versions.Count -gt 0) { return $versions[-1] }
+  if ($DryRun) { Write-Verbose "Would ensure version 1 in '$langName'"; return $null }
 
   $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
   try {
     $li2 = $db.GetItem($item.ID)
-    if ($li2 -and $li2.Versions.Count -lt 1) { $li2 = $li2.Versions.AddVersion() }
+    if (-not $li2) {
+      Write-Warning "Could not resolve '$($item.Paths.FullPath)' in '$langName' to create an initial version."
+      return $null
+    }
+    $created = $li2.Versions.AddVersion()
     Write-Verbose "Created initial version in '$langName'"
-    return $li2
+    return $created
   } finally { $switch.Dispose() }
 }
 
@@ -281,11 +297,13 @@ function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [
 
   $lang = [Sitecore.Globalization.Language]::Parse($langName)
   $current = $db.GetItem($item.ID, $lang)
+  $currentVersions = @(Get-SortedItemVersions $current)
 
   if ($DryRun) {
     $targetItem = $db.GetItem($item.ID, $lang, [Sitecore.Data.Version]::Parse($targetVersion))
-    if ($targetItem) {
-      return $targetItem
+    $matchingTarget = @(Get-SortedItemVersions $targetItem | Where-Object { [int]$_.Version.Number -eq $targetVersion } | Select-Object -First 1)
+    if ($matchingTarget.Count -gt 0) {
+      return $matchingTarget[0]
     }
 
     if ($exactMatchOnly) {
@@ -293,7 +311,7 @@ function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [
       return $null
     }
 
-    $currentVersion = if ($current) { [int]$current.Version.Number } else { 0 }
+    $currentVersion = if ($currentVersions.Count -gt 0) { [int]$currentVersions[-1].Version.Number } else { 0 }
     if ($currentVersion -gt $targetVersion) {
       Write-Warning "Target version $targetVersion is below the current latest version $currentVersion for '$($item.Paths.FullPath)' in '$langName'; skipping."
       return $null
@@ -303,7 +321,7 @@ function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [
     return $null
   }
 
-  if (-not $current -or $current.Versions.Count -lt 1) {
+  if ($currentVersions.Count -lt 1) {
     if ($exactMatchOnly) {
       Write-Warning "Exact target version $targetVersion not found for '$($item.Paths.FullPath)' in '$langName'; skipping."
       return $null
@@ -312,17 +330,21 @@ function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [
     $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
     try {
       $base = $db.GetItem($item.ID)
-      if ($base -and $base.Versions.Count -lt 1) {
-        $base = $base.Versions.AddVersion()
-        if ($state) { Add-VersionLedgerEntry $state.PaddedVersions $langName ([int]$base.Version.Number) $keepPaddedVersions }
+      if (-not $base) {
+        Write-Warning "Could not resolve '$($item.Paths.FullPath)' in '$langName' to create an initial version."
+        return $null
       }
+      $base = $base.Versions.AddVersion()
+      if ($state) { Add-VersionLedgerEntry $state.PaddedVersions $langName ([int]$base.Version.Number) $keepPaddedVersions }
       $current = $db.GetItem($item.ID, $lang)
     } finally { $switch.Dispose() }
+    $currentVersions = @(Get-SortedItemVersions $current)
   }
 
   $existingTarget = $db.GetItem($item.ID, $lang, [Sitecore.Data.Version]::Parse($targetVersion))
-  if ($existingTarget) {
-    return $existingTarget
+  $matchingExistingTarget = @(Get-SortedItemVersions $existingTarget | Where-Object { [int]$_.Version.Number -eq $targetVersion } | Select-Object -First 1)
+  if ($matchingExistingTarget.Count -gt 0) {
+    return $matchingExistingTarget[0]
   }
 
   if ($exactMatchOnly) {
@@ -330,10 +352,11 @@ function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [
     return $null
   }
 
-  if (-not $current) {
+  if ($currentVersions.Count -lt 1) {
     return $null
   }
 
+  $current = $currentVersions[-1]
   if ($current.Version.Number -gt $targetVersion) {
     Write-Warning "Target version $targetVersion is below the current latest version $($current.Version.Number) for '$($item.Paths.FullPath)' in '$langName'; skipping."
     return $null
@@ -353,28 +376,29 @@ function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [
 
 function Resolve-FirstVersion($item, [string]$langName){
   if ([string]::IsNullOrWhiteSpace($langName)) { return $null }
-  if ($DryRun) { Write-Verbose "Would resolve first version in '$langName'" ; return $db.GetItem($item.ID, [Sitecore.Globalization.Language]::Parse($langName)) }
 
   $lang = [Sitecore.Globalization.Language]::Parse($langName)
   $current = $db.GetItem($item.ID, $lang)
-  if ($current -and $current.Versions.Count -gt 0) {
-    try {
-      $versions = $current.Versions.GetVersions() | Sort-Object { [int]$_.Version.Number }
-      if ($versions -and $versions.Count -gt 0) {
-        return $versions[0]
-      }
-    } catch {
-      return $current
-    }
+  $versions = @(Get-SortedItemVersions $current)
+  if ($versions.Count -gt 0) {
+    return $versions[0]
+  }
+
+  if ($DryRun) {
+    Write-Verbose "Would create initial version in '$langName'; skipping field comparison because the target version does not exist in dry-run."
+    return $null
   }
 
   $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
   try {
     $base = $db.GetItem($item.ID)
-    if ($base -and $base.Versions.Count -lt 1) {
-      $base = $base.Versions.AddVersion()
+    if (-not $base) {
+      Write-Warning "Could not resolve '$($item.Paths.FullPath)' in '$langName' to create an initial version."
+      return $null
     }
-    return $db.GetItem($item.ID, $lang)
+    $created = $base.Versions.AddVersion()
+    Write-Verbose "Created initial version in '$langName'"
+    return $created
   } finally { $switch.Dispose() }
 }
 
@@ -420,15 +444,15 @@ function Get-Md5FromUrl([string]$url) {
 
 function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, [string]$sourceVersion = $null) {
   if ([string]::IsNullOrWhiteSpace($value)) { return $null }
-  $host = [string]$SourceDownloadHost
-  if ([string]::IsNullOrWhiteSpace($host)) {
+  $downloadHost = [string]$SourceDownloadHost
+  if ([string]::IsNullOrWhiteSpace($downloadHost)) {
     throw "Source download host is not configured."
   }
   if ([string]::IsNullOrWhiteSpace([string]$SourceDatabase)) {
     throw "Source database is not configured."
   }
 
-  $baseUri = [Uri]::new($host, [UriKind]::Absolute)
+  $baseUri = [Uri]::new($downloadHost, [UriKind]::Absolute)
   $blobUri = [Uri]::new($value, [UriKind]::RelativeOrAbsolute)
   if ($blobUri.IsAbsoluteUri) {
     throw "Blob URL '$value' must be relative."
@@ -474,27 +498,27 @@ function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, 
     $parts.Add("md5=$md5")
   }
 
-  $builder.Query = if ($parts.Count -gt 0) { ($parts -join '&') } else { '' }
+  $generatedQuery = if ($parts.Count -gt 0) { ($parts -join '&') } else { '' }
+  $builder.Query = $generatedQuery
   return $builder.Uri.AbsoluteUri
 }
 
 function Resolve-LatestVersion($item, [string]$langName){
   if ([string]::IsNullOrWhiteSpace($langName)) { return $null }
-  if ($DryRun) { Write-Verbose "Would resolve latest version in '$langName'" ; return $db.GetItem($item.ID, [Sitecore.Globalization.Language]::Parse($langName)) }
 
   $lang = [Sitecore.Globalization.Language]::Parse($langName)
   $current = $db.GetItem($item.ID, $lang)
   if (-not $current) { return $null }
 
-  $versions = @()
-  try {
-    $versions = @($current.Versions.GetVersions() | Sort-Object { [int]$_.Version.Number })
-  } catch {
-    $versions = @($current)
-  }
+  $versions = @(Get-SortedItemVersions $current)
 
   if ($versions.Count -gt 0) {
     return $versions[-1]
+  }
+
+  if ($DryRun) {
+    Write-Verbose "Would create initial version in '$langName'; skipping field comparison because the target version does not exist in dry-run."
+    return $null
   }
 
     return Ensure-LanguageVersion $item $langName
@@ -588,8 +612,27 @@ function Apply-XdtTransform([string]$baseXml, [string]$xdtXml) {
 
 # -------------------- field writer (short-circuiting) --------------------
 # Returns: integer count of fields actually changed (or would change in DryRun)
+function Get-FieldMapScopeLabel([ValidateSet('Shared','Unversioned','Versioned')][string]$Scope, [string]$TargetLanguage = $null, [string]$TargetVersion = $null, [string]$SourceLanguage = $null, [string]$SourceVersion = $null) {
+  if ($Scope -eq 'Shared') { return 'Shared' }
+  if ($Scope -eq 'Unversioned') { return ("Unversioned lang={0}" -f $TargetLanguage) }
+
+  $sourceText = ''
+  if (-not [string]::IsNullOrWhiteSpace($SourceLanguage) -or -not [string]::IsNullOrWhiteSpace($SourceVersion)) {
+    $sourceText = (" source={0}/{1}" -f $SourceLanguage, $SourceVersion)
+  }
+  return ("Versioned lang={0} target={1}{2}" -f $TargetLanguage, $TargetVersion, $sourceText)
+}
+
 function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versioned')][string]$Scope = 'Shared', [string]$SourceLanguage = $null, [string]$SourceVersion = $null){
   if (-not $map) { return 0 }
+  if (-not $item) {
+    Write-Warning ("Apply-FieldMap: target item was not resolved for scope={0}, sourceLang={1}, sourceVer={2}; skipping map." -f $Scope, $SourceLanguage, $SourceVersion)
+    return 0
+  }
+  if (-not $item.Fields) {
+    Write-Warning ("Apply-FieldMap: target item '{0}' has no field collection for scope={1}, lang={2}, ver={3}; skipping map." -f $item.Paths.FullPath, $Scope, $item.Language, $item.Version)
+    return 0
+  }
 
   # Use a hashtable; keeps it simple and correct
   $toSet   = @{}
@@ -607,6 +650,10 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
       $SourceVersion = [string]$srcVerProp.Value
     }
   }
+
+  $targetLanguage = if ($item -and $item.Language) { [string]$item.Language } else { $SourceLanguage }
+  $targetVersion = if ($item -and $item.Version) { [string]$item.Version } else { $SourceVersion }
+  $scopeLabel = Get-FieldMapScopeLabel $Scope $targetLanguage $targetVersion $SourceLanguage $SourceVersion
 
   foreach ($p in $map.PSObject.Properties) {
     $name = [string]$p.Name
@@ -632,9 +679,20 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
       } else {
         try {
           $out = Apply-XdtTransform $base $xdt
-          $item.Editing.BeginEdit(); try { $fld.Value = $out } finally { [void]$item.Editing.EndEdit() }
+          [void]$item.Editing.BeginEdit()
+          $editSucceeded = $false
+          try {
+            $fld.Value = $out
+            $editSucceeded = $true
+          } finally {
+            if ($editSucceeded) {
+              [void]$item.Editing.EndEdit()
+            } else {
+              [void]$item.Editing.CancelEdit()
+            }
+          }
           $changed++
-          Write-Verbose ("XDT[{0}]: applied to {1} (lang={2}, ver={3})" -f $scope, $name, $item.Language, $item.Version)
+          Write-Verbose ("FieldMap[{0}]: XDT {1} applied to '{2}'." -f $scopeLabel, $scope, $name)
         } catch { Write-Warning "XDT failed for '$name' $($_.Exception.Message)" }
       }
       continue
@@ -657,13 +715,15 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
       }
 
       if ($val -is [string]) {
-        $expected = Get-Md5FromUrl $val
+        $expected = if ($ForceBlobUpdate) { $null } else { Get-Md5FromUrl $val }
         if ($expected) {
           $existing = Get-FieldBlobMD5 $fld
           if ($existing -and ($expected -eq $existing)) {
-            Write-Verbose "Blob unchanged (md5 match) on $($item.Paths.FullPath)"
+            Write-Verbose ("FieldMap[{0}]: Blob unchanged for '{1}' (md5 match)." -f $scopeLabel, $name)
             continue
           }
+        } elseif ($ForceBlobUpdate) {
+          Write-Verbose ("FieldMap[{0}]: Blob MD5 check skipped for '{1}'; forcing blob update." -f $scopeLabel, $name)
         }
 
         $sourceUrl = Resolve-SourceBlobUrl $val $SourceLanguage $SourceVersion
@@ -706,13 +766,13 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
 
   # Short-circuit if nothing would change
   if (($toReset.Count -eq 0) -and ($toSet.Keys.Count -eq 0) -and ($changed -eq 0)) {
-    Write-Verbose "No field changes for $($item.Paths.FullPath)"
+    Write-Verbose ("FieldMap[{0}]: no changes for {1}." -f $scopeLabel, $item.Paths.FullPath)
     return 0
   }
 
   if ($DryRun) {
-    if ($toReset.Count -gt 0) { Write-Host "DRYRUN Reset: $($toReset -join ', ')" -ForegroundColor Green }
-    if ($toSet.Keys.Count -gt 0) { Write-Host "DRYRUN Set: $($toSet.Keys -join ', ')" -ForegroundColor Green }
+    if ($toReset.Count -gt 0) { Write-Host ("DRYRUN FieldMap[{0}]: would reset {1}" -f $scopeLabel, ($toReset -join ', ')) -ForegroundColor Green }
+    if ($toSet.Keys.Count -gt 0) { Write-Host ("DRYRUN FieldMap[{0}]: would set {1}" -f $scopeLabel, ($toSet.Keys -join ', ')) -ForegroundColor Green }
     return ($changed + $toReset.Count + $toSet.Keys.Count)
   }
 
@@ -733,7 +793,7 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
     $changed += $toReset.Count + $toSet.Keys.Count
   }
 
-  Write-Verbose ("Changed {0} field(s); Reset {1} field(s)" -f $changed, $toReset.Count)
+  Write-Verbose ("FieldMap[{0}]: changed {1} field(s), reset {2} field(s) for {3}." -f $scopeLabel, $changed, $toReset.Count, $item.Paths.FullPath)
   return $changed
 }
 
@@ -846,9 +906,9 @@ function Handle-UpdateFields($cmd) {
     }
 
     if ($applied -gt 0) {
-      Write-Verbose ("UpdateFields: applied {0} map(s) to {1}" -f $applied, $item.Paths.FullPath)
+      Write-Verbose ("UpdateFields: applied {0} field change(s) across shared/unversioned/versioned maps to {1}" -f $applied, $item.Paths.FullPath)
     } else {
-      Write-Verbose ("UpdateFields: no field changes for {0}" -f $item.Paths.FullPath)
+      Write-Verbose ("UpdateFields: no field changes across shared/unversioned/versioned maps for {0}" -f $item.Paths.FullPath)
     }
     return $applied
   }

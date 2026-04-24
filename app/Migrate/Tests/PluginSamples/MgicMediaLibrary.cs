@@ -47,7 +47,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .DescendantsOnly()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Id == c.RootId ? "/sitecore/media library/Project/mgic/mgic" : c.Item.ParentId.ToIDString()))
             .UpdateFields((c, f) => f.Latest().NormalizeToFirst())
-
+            .AsParallel(8)
             ;
         }
 

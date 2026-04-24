@@ -14,7 +14,8 @@ namespace Nevnet.Sitecore.Migration.Tasks
 {
     public sealed class GenerateInstructionsTask
     {
-        private const int FlushInterval = 500;
+        private const int FlushInterval = 100;
+        private const int FlushToDiskInterval = 500;
         private const int LogInterval = 1000;
         private readonly ILogger<GenerateInstructionsTask> logger;
 
@@ -32,8 +33,8 @@ namespace Nevnet.Sitecore.Migration.Tasks
 
             generator = await MigrationPluginInvoker.InvokeAsync(generator, pluginAssemblyPath, entryPoint).ConfigureAwait(false);
 
-            using var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 65536, useAsync: true);
-            using var writer = new StreamWriter(stream, Encoding.UTF8);
+            using var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 16384, useAsync: true);
+            using var writer = new StreamWriter(stream, Encoding.UTF8, bufferSize: 4096);
             var written = 0;
             var options = new JsonSerializerOptions
             {
@@ -50,12 +51,16 @@ namespace Nevnet.Sitecore.Migration.Tasks
                 if ((written % FlushInterval) == 0)
                     await writer.FlushAsync().ConfigureAwait(false);
 
+                if ((written % FlushToDiskInterval) == 0)
+                    stream.Flush(flushToDisk: true);
+
                 if ((written % LogInterval) == 0)
-                    logger.LogInformation("Generated {InstructionCount} instruction(s) to {OutputFile}.", written, fileName);
+                    logger.LogInformation("Generated {InstructionCount} instruction(s) ({BytesWritten} byte(s)) to {OutputFile}.", written, stream.Position, fileName);
             }
 
             await writer.FlushAsync().ConfigureAwait(false);
-            logger.LogInformation("Generated {InstructionCount} instruction(s) to {OutputFile}.", written, fileName);
+            stream.Flush(flushToDisk: true);
+            logger.LogInformation("Generated {InstructionCount} instruction(s) ({BytesWritten} byte(s)) to {OutputFile}.", written, stream.Position, fileName);
         }
     }
 }

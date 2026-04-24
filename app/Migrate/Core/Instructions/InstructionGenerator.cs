@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Source;
 
@@ -85,10 +87,24 @@ namespace Nevnet.Sitecore.Migration.Instructions
         public string Path { get; set; }
     }
 
+    internal sealed class RootWorkItem
+    {
+        public RootWorkItem(RootSpec spec, RootSelector selector)
+        {
+            Spec = spec ?? throw new ArgumentNullException(nameof(spec));
+            Selector = selector ?? throw new ArgumentNullException(nameof(selector));
+        }
+
+        public RootSpec Spec { get; }
+        public RootSelector Selector { get; }
+    }
+
     internal sealed class InstructionGenerator : IMigrationBuilder
     {
         private readonly ISourceRepository repository;
         private readonly List<RootSpec> specs = new List<RootSpec>();
+        private bool parallelRootGenerationEnabled;
+        private int parallelRootGenerationDegree;
 
         internal InstructionGenerator(ISourceRepository repository)
         {
@@ -216,47 +232,111 @@ namespace Nevnet.Sitecore.Migration.Instructions
             });
         }
 
+        private void EnableParallelRootGeneration(int maxDegreeOfParallelism)
+        {
+            parallelRootGenerationEnabled = true;
+            parallelRootGenerationDegree = maxDegreeOfParallelism;
+        }
+
         internal async IAsyncEnumerable<IInstruction> ExecuteStreamingAsync()
         {
+            if (parallelRootGenerationEnabled)
+            {
+                await foreach (var instruction in ExecuteStreamingInParallelAsync())
+                    yield return instruction;
+                yield break;
+            }
+
             foreach (var spec in specs)
             {
                 foreach (var selector in spec.Roots)
                 {
-                    var ctx = new PathContext(spec, selector?.Path);
-                    var root = selector?.RootItem;
+                    await foreach (var instruction in ExecuteRootSelectorAsync(spec, selector))
+                        yield return instruction;
+                }
+            }
+        }
 
-                    if (root == null)
+        private async IAsyncEnumerable<IInstruction> ExecuteRootSelectorAsync(RootSpec spec, RootSelector selector)
+        {
+            var ctx = new PathContext(spec, selector?.Path);
+            var root = selector?.RootItem;
+
+            if (root == null)
+            {
+                if (string.IsNullOrWhiteSpace(selector?.Path))
+                    yield break;
+
+                root = await repository.GetByPathAsync(selector.Path, ctx).ConfigureAwait(false);
+                if (root == null)
+                    throw new InvalidOperationException($"Source root not found: {selector.Path}");
+            }
+
+            ctx.RootItem = root;
+            ctx.Item = root;
+            ctx.RootId = root.Id;
+            if (string.IsNullOrWhiteSpace(ctx.RootPath))
+                ctx.RootPath = root.Path;
+
+            await foreach (var item in EnumerateAsync(spec, ctx, root))
+            {
+                ctx.Item = item;
+                foreach (var rule in spec.Rules)
+                {
+                    if (!await rule.Predicate(ctx).ConfigureAwait(false))
+                        continue;
+
+                    await foreach (var instruction in rule.Action(ctx))
                     {
-                        if (string.IsNullOrWhiteSpace(selector?.Path))
-                            continue;
-
-                        root = await repository.GetByPathAsync(selector.Path, ctx).ConfigureAwait(false);
-                        if (root == null)
-                            throw new InvalidOperationException($"Source root not found: {selector.Path}");
-                    }
-
-                    ctx.RootItem = root;
-                    ctx.Item = root;
-                    ctx.RootId = root.Id;
-                    if (string.IsNullOrWhiteSpace(ctx.RootPath))
-                        ctx.RootPath = root.Path;
-
-                    await foreach (var item in EnumerateAsync(spec, ctx, root))
-                    {
-                        ctx.Item = item;
-                        foreach (var rule in spec.Rules)
-                        {
-                            if (!await rule.Predicate(ctx).ConfigureAwait(false))
-                                continue;
-
-                            await foreach (var instruction in rule.Action(ctx))
-                            {
-                                if (instruction != null)
-                                    yield return instruction;
-                            }
-                        }
+                        if (instruction != null)
+                            yield return instruction;
                     }
                 }
+            }
+        }
+
+        private async IAsyncEnumerable<IInstruction> ExecuteStreamingInParallelAsync()
+        {
+            var workItems = specs.SelectMany(spec => spec.Roots.Select(selector => new RootWorkItem(spec, selector))).ToArray();
+            if (workItems.Length == 0)
+                yield break;
+
+            var degreeOfParallelism = parallelRootGenerationDegree > 0
+                ? parallelRootGenerationDegree
+                : Environment.ProcessorCount;
+            degreeOfParallelism = Math.Max(1, Math.Min(degreeOfParallelism, workItems.Length));
+
+            var channel = Channel.CreateUnbounded<IInstruction>(new UnboundedChannelOptions
+            {
+                SingleReader = true,
+                SingleWriter = false
+            });
+            var throttler = new SemaphoreSlim(degreeOfParallelism);
+
+            var producers = workItems.Select(async workItem =>
+            {
+                await throttler.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    await foreach (var instruction in ExecuteRootSelectorAsync(workItem.Spec, workItem.Selector))
+                        await channel.Writer.WriteAsync(instruction).ConfigureAwait(false);
+                }
+                finally
+                {
+                    throttler.Release();
+                }
+            }).ToArray();
+
+            _ = Task.WhenAll(producers).ContinueWith(task =>
+            {
+                throttler.Dispose();
+                channel.Writer.TryComplete(task.IsFaulted ? task.Exception?.GetBaseException() : null);
+            }, TaskScheduler.Default);
+
+            while (await channel.Reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                while (channel.Reader.TryRead(out var instruction))
+                    yield return instruction;
             }
         }
 
@@ -551,6 +631,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return AddRule(async ctx => ToEnumerable(await action(ctx).ConfigureAwait(false)));
             }
 
+            public IThenStage AsParallel(int maxDegreeOfParallelism = 0)
+            {
+                owner.EnableParallelRootGeneration(maxDegreeOfParallelism);
+                return this;
+            }
+
             IAfterScope IAfterScope.DisableFieldCache() => DisableFieldCache();
             IWhenStage IAfterScope.When(Func<IPathContext, bool> predicate) => When(predicate);
             IWhenStage IAfterScope.When(Func<IPathContext, FieldContainer, bool> predicate) => When(predicate);
@@ -566,6 +652,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IAfterScope.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IAfterScope.Then(Func<IPathContext, IInstruction> action) => Then(action);
             IThenStage IAfterScope.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
+            IThenStage IAfterScope.AsParallel(int maxDegreeOfParallelism) => AsParallel(maxDegreeOfParallelism);
 
             IWhenStage IWhenStage.DisableFieldCache() => this;
             IThenStage IWhenStage.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
@@ -580,6 +667,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IWhenStage.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IWhenStage.Then(Func<IPathContext, IInstruction> action) => Then(action);
             IThenStage IWhenStage.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
+            IThenStage IWhenStage.AsParallel(int maxDegreeOfParallelism) => AsParallel(maxDegreeOfParallelism);
 
             IThenStage IThenStage.DisableFieldCache() => this;
             IThenStage IThenStage.CreateItem(string itemId, string name, string parentId, string templateId) => CreateItem(itemId, name, parentId, templateId);
@@ -594,6 +682,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IThenStage.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IThenStage.Then(Func<IPathContext, IInstruction> action) => Then(action);
             IThenStage IThenStage.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
+            IThenStage IThenStage.AsParallel(int maxDegreeOfParallelism) => AsParallel(maxDegreeOfParallelism);
             IWhenStage IThenStage.When(Func<IPathContext, bool> predicate) => When(predicate);
             IWhenStage IThenStage.When(Func<IPathContext, FieldContainer, bool> predicate) => When(predicate);
             IRootStage IThenStage.Path(string path)

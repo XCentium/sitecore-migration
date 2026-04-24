@@ -1,6 +1,7 @@
 using ProtoBuf;
 using Nevnet.Sitecore.Migration.Source;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -20,7 +21,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         private readonly Dictionary<Guid, List<Guid>> childrenByParentId = new Dictionary<Guid, List<Guid>>();
         private readonly Dictionary<Guid, string> templateNamesById = new Dictionary<Guid, string>();
         private readonly Dictionary<Guid, bool> workflowStateFinalById = new Dictionary<Guid, bool>();
-        private readonly Dictionary<Guid, string> fieldTypeNamesByFieldId = new Dictionary<Guid, string>();
+        private readonly ConcurrentDictionary<Guid, Lazy<Task<string>>> fieldTypeNamesByFieldId = new ConcurrentDictionary<Guid, Lazy<Task<string>>>();
         private readonly FieldNormalizationSettings normalizationSettings;
 
         private YamlSourceRepository(string databaseName, string corpusRootPath, FieldNormalizationSettings normalizationSettings)
@@ -421,8 +422,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
 
             foreach (var fieldId in settings.SeededFieldIds)
             {
-                if (!fieldTypeNamesByFieldId.ContainsKey(fieldId))
-                    fieldTypeNamesByFieldId[fieldId] = "tree list";
+                fieldTypeNamesByFieldId.TryAdd(fieldId, CreateCompletedFieldType("tree list"));
             }
         }
 
@@ -522,12 +522,21 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
 
         private async Task<string> GetFieldTypeNameAsync(Guid fieldId, ParsedYamlField field, ParsedYamlItem parsed, CancellationToken cancellationToken)
         {
-            if (fieldTypeNamesByFieldId.TryGetValue(fieldId, out var cached))
-                return cached;
+            cancellationToken.ThrowIfCancellationRequested();
+            var lazy = fieldTypeNamesByFieldId.GetOrAdd(
+                fieldId,
+                _ => new Lazy<Task<string>>(
+                    () => ResolveFieldTypeNameAsync(fieldId, field, parsed, CancellationToken.None),
+                    LazyThreadSafetyMode.ExecutionAndPublication));
 
-            var resolved = await ResolveFieldTypeNameAsync(fieldId, field, parsed, cancellationToken).ConfigureAwait(false);
-            fieldTypeNamesByFieldId[fieldId] = resolved;
-            return resolved;
+            return await lazy.Value.ConfigureAwait(false);
+        }
+
+        private static Lazy<Task<string>> CreateCompletedFieldType(string fieldTypeName)
+        {
+            return new Lazy<Task<string>>(
+                () => Task.FromResult(fieldTypeName ?? string.Empty),
+                LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         private async Task<string> ResolveFieldTypeNameAsync(Guid fieldId, ParsedYamlField field, ParsedYamlItem parsed, CancellationToken cancellationToken)
