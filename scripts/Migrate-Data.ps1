@@ -817,7 +817,7 @@ function Handle-CreateItem($cmd) {
   if ($DryRun) { Write-Host "DRYRUN Create '$($cmd.Name)' under $($parent.Paths.FullPath) (Tpl=$($tmpl.ID), Id=$($cmd.ItemId))" -ForegroundColor Green; return $null }
 
   $newId = New-Object Sitecore.Data.ID ($cmd.ItemId)
-  $newItem = [Sitecore.Data.Managers.ItemManager]::AddFromTemplate([string]$cmd.Name, $tmpl.ID, $parent, $newId)
+  $newItem = [Sitecore.Data.Managers.ItemManager]::CreateItem([string]$cmd.Name, $parent, $tmpl.ID, $newId)
   Write-Verbose "Created item $($newItem.Paths.FullPath)"
   return $newItem
 }
