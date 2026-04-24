@@ -6,6 +6,8 @@ using Nevnet.Sitecore.Migration.Source;
 
 namespace Nevnet.Sitecore.Migration.Instructions
 {
+    internal delegate IAsyncEnumerable<IInstruction> RuleAction(PathContext context);
+
         internal sealed class PathContext : IPathContext
         {
             private readonly Dictionary<Guid, FieldContainer> fieldCache = new Dictionary<Guid, FieldContainer>();
@@ -51,14 +53,20 @@ namespace Nevnet.Sitecore.Migration.Instructions
 
     internal sealed class Rule
     {
-        public Rule(Func<PathContext, Task<bool>> predicate, Func<PathContext, Task<IEnumerable<IInstruction>>> action)
+        public Rule(Func<PathContext, Task<bool>> predicate, RuleAction action)
         {
             Predicate = predicate ?? (_ => Task.FromResult(true));
-            Action = action ?? (_ => Task.FromResult<IEnumerable<IInstruction>>(Array.Empty<IInstruction>()));
+            Action = action ?? (_ => EmptyAsync());
         }
 
         public Func<PathContext, Task<bool>> Predicate { get; }
-        public Func<PathContext, Task<IEnumerable<IInstruction>>> Action { get; }
+        public RuleAction Action { get; }
+
+        private static async IAsyncEnumerable<IInstruction> EmptyAsync()
+        {
+            await Task.CompletedTask.ConfigureAwait(false);
+            yield break;
+        }
     }
 
         internal sealed class RootSpec
@@ -114,9 +122,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return Start(root);
         }
 
-        internal Task<IEnumerable<IInstruction>> ExecuteAsync()
+        internal async Task<IEnumerable<IInstruction>> ExecuteAsync()
         {
-            return ExecuteInternalAsync();
+            var instructions = new List<IInstruction>();
+            await foreach (var instruction in ExecuteStreamingAsync())
+                instructions.Add(instruction);
+            return instructions;
         }
 
         private IRootStage Start(string path)
@@ -205,10 +216,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
             });
         }
 
-        internal async Task<IEnumerable<IInstruction>> ExecuteInternalAsync()
+        internal async IAsyncEnumerable<IInstruction> ExecuteStreamingAsync()
         {
-            var instructions = new List<IInstruction>();
-
             foreach (var spec in specs)
             {
                 foreach (var selector in spec.Roots)
@@ -232,47 +241,45 @@ namespace Nevnet.Sitecore.Migration.Instructions
                     if (string.IsNullOrWhiteSpace(ctx.RootPath))
                         ctx.RootPath = root.Path;
 
-                foreach (var item in await EnumerateAsync(spec, ctx, root).ConfigureAwait(false))
-                {
-                    ctx.Item = item;
+                    await foreach (var item in EnumerateAsync(spec, ctx, root))
+                    {
+                        ctx.Item = item;
                         foreach (var rule in spec.Rules)
                         {
                             if (!await rule.Predicate(ctx).ConfigureAwait(false))
                                 continue;
 
-                            var ruleInstructions = await rule.Action(ctx).ConfigureAwait(false);
-                            if (ruleInstructions != null)
-                                instructions.AddRange(ruleInstructions);
+                            await foreach (var instruction in rule.Action(ctx))
+                            {
+                                if (instruction != null)
+                                    yield return instruction;
+                            }
                         }
                     }
                 }
             }
-
-            return instructions;
         }
 
-        private async Task<IReadOnlyList<ISourceItem>> EnumerateAsync(RootSpec spec, PathContext context, ISourceItem root)
+        private async IAsyncEnumerable<ISourceItem> EnumerateAsync(RootSpec spec, PathContext context, ISourceItem root)
         {
-            var items = new List<ISourceItem>();
-
             if (spec.IncludeRoot && root != null)
-                items.Add(root);
+                yield return root;
 
             if (spec.IncludeDescendants && root != null)
             {
-                items.AddRange(await EnumerateDescendantsAsync(root, context).ConfigureAwait(false));
+                await foreach (var item in EnumerateDescendantsAsync(root, context))
+                    yield return item;
             }
             else if (spec.IncludeChildren && root != null)
             {
-                items.AddRange(await repository.GetChildrenAsync(root.Id, context).ConfigureAwait(false));
+                var children = await repository.GetChildrenAsync(root.Id, context).ConfigureAwait(false);
+                foreach (var child in children)
+                    yield return child;
             }
-
-            return items;
         }
 
-        private async Task<IReadOnlyList<ISourceItem>> EnumerateDescendantsAsync(ISourceItem root, PathContext context)
+        private async IAsyncEnumerable<ISourceItem> EnumerateDescendantsAsync(ISourceItem root, PathContext context)
         {
-            var results = new List<ISourceItem>();
             var stack = new Stack<ISourceItem>();
             var children = await repository.GetChildrenAsync(root.Id, context).ConfigureAwait(false);
             foreach (var child in children)
@@ -281,14 +288,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
             while (stack.Count > 0)
             {
                 var item = stack.Pop();
-                results.Add(item);
+                yield return item;
 
                 var grandChildren = await repository.GetChildrenAsync(item.Id, context).ConfigureAwait(false);
                 foreach (var child in grandChildren)
                     stack.Push(child);
             }
-
-            return results;
         }
 
         private sealed class RootBuilder : IRootStage, IAfterScope, IWhenStage, IThenStage
@@ -522,6 +527,14 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 });
             }
 
+            public IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action)
+            {
+                if (action == null)
+                    throw new ArgumentNullException(nameof(action));
+
+                return AddStreamingRule(ctx => action(ctx));
+            }
+
             public IThenStage Then(Func<IPathContext, IInstruction> action)
             {
                 if (action == null)
@@ -550,6 +563,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IAfterScope.ResetVersions(string itemId) => ResetVersions(itemId);
             IThenStage IAfterScope.Then(Func<IPathContext, IEnumerable<IInstruction>> action) => Then(action);
             IThenStage IAfterScope.Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
+            IThenStage IAfterScope.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IAfterScope.Then(Func<IPathContext, IInstruction> action) => Then(action);
             IThenStage IAfterScope.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
 
@@ -563,6 +577,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IWhenStage.ResetVersions(string itemId) => ResetVersions(itemId);
             IThenStage IWhenStage.Then(Func<IPathContext, IEnumerable<IInstruction>> action) => Then(action);
             IThenStage IWhenStage.Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
+            IThenStage IWhenStage.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IWhenStage.Then(Func<IPathContext, IInstruction> action) => Then(action);
             IThenStage IWhenStage.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
 
@@ -576,6 +591,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IThenStage.ResetVersions(string itemId) => ResetVersions(itemId);
             IThenStage IThenStage.Then(Func<IPathContext, IEnumerable<IInstruction>> action) => Then(action);
             IThenStage IThenStage.Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
+            IThenStage IThenStage.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IThenStage.Then(Func<IPathContext, IInstruction> action) => Then(action);
             IThenStage IThenStage.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
             IWhenStage IThenStage.When(Func<IPathContext, bool> predicate) => When(predicate);
@@ -600,7 +616,15 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 if (action == null)
                     throw new ArgumentNullException(nameof(action));
 
-                spec.Rules.Add(new Rule(predicate, action));
+                return AddStreamingRule(ctx => ToAsyncEnumerable(action(ctx)));
+            }
+
+            private IThenStage AddStreamingRule(RuleAction action)
+            {
+                if (action == null)
+                    throw new ArgumentNullException(nameof(action));
+
+                spec.Rules.Add(new Rule(predicate, ctx => action(ctx) ?? EmptyAsync()));
                 return this;
             }
 
@@ -623,6 +647,25 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return instruction == null
                     ? Enumerable.Empty<IInstruction>()
                     : new[] { instruction };
+            }
+
+            private static async IAsyncEnumerable<IInstruction> ToAsyncEnumerable(Task<IEnumerable<IInstruction>> instructionsTask)
+            {
+                var instructions = await instructionsTask.ConfigureAwait(false);
+                if (instructions == null)
+                    yield break;
+
+                foreach (var instruction in instructions)
+                {
+                    if (instruction != null)
+                        yield return instruction;
+                }
+            }
+
+            private static async IAsyncEnumerable<IInstruction> EmptyAsync()
+            {
+                await Task.CompletedTask.ConfigureAwait(false);
+                yield break;
             }
 
             private static Guid ParseTemplateId(string templateId, ISourceItem item)

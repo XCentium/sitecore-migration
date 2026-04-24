@@ -77,6 +77,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage ResetVersions(string itemId = null);
         IThenStage Then(Func<IPathContext, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
         IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
         IRootStage Path(string path);
@@ -96,6 +97,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage ResetVersions(string itemId = null);
         IThenStage Then(Func<IPathContext, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
         IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
     }
@@ -112,6 +114,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
         IThenStage ResetVersions(string itemId = null);
         IThenStage Then(Func<IPathContext, IEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action);
+        IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
         IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
         IWhenStage When(Func<IPathContext, bool> predicate);

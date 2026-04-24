@@ -101,6 +101,7 @@ namespace Nevnet.Sitecore.Migration.Cli
 
                 var task = services.GetRequiredService<GenerateInstructionsTask>();
                 var logger = services.GetRequiredService<ILogger<Program>>();
+                logger.LogInformation("Loading source repository from {Source}.", source);
                 var repository = await CreateSourceRepositoryAsync(services, providerName, source, index);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
                 await task.RunAsync(repository, output, pluginAssemblyPath, entryPoint);
@@ -145,6 +146,7 @@ namespace Nevnet.Sitecore.Migration.Cli
 
                 var task = services.GetRequiredService<BuildIndexTask>();
                 var logger = services.GetRequiredService<ILogger<Program>>();
+                logger.LogInformation("Loading source repository from {Source} to build index.", source);
                 var repository = await CreateIndexableSourceRepositoryAsync(services, providerName, source);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
                 await task.RunAsync(repository, outputFile);

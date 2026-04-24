@@ -61,11 +61,16 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
 
         public static async Task<YamlSourceRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
+            return await CreateAsync(rootPath, normalizationSettings, progress: null, cancellationToken).ConfigureAwait(false);
+        }
+
+        internal static async Task<YamlSourceRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings, Action<int, int> progress, CancellationToken cancellationToken = default)
+        {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
 
             var repository = CreateFileSystemRepository(rootPath, normalizationSettings);
-            await repository.IndexFilesAsync(repository.Files, cancellationToken).ConfigureAwait(false);
+            await repository.IndexFilesAsync(repository.Files, progress, cancellationToken).ConfigureAwait(false);
 
             return repository;
         }
@@ -268,34 +273,43 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return workflowStateFinalById.TryGetValue(stateId, out isFinal);
         }
 
-        private async Task IndexFilesAsync(IEnumerable<string> files, CancellationToken cancellationToken = default)
+        private async Task IndexFilesAsync(IEnumerable<string> files, Action<int, int> progress = null, CancellationToken cancellationToken = default)
         {
+            var fileArray = (files ?? Enumerable.Empty<string>()).ToArray();
+            var total = fileArray.Length;
             var parsedItems = new List<ParsedYamlItem>();
+            var parsedItemsLock = new object();
+            var nextIndex = -1;
+            var processed = 0;
             var degreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount, 8));
-            using (var throttler = new SemaphoreSlim(degreeOfParallelism))
+
+            progress?.Invoke(0, total);
+
+            var workers = Enumerable.Range(0, degreeOfParallelism).Select(async _ =>
             {
-                var tasks = files.Select(async file =>
+                while (true)
                 {
-                    await throttler.WaitAsync(cancellationToken).ConfigureAwait(false);
-                    try
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        return await parser.ParseHeaderAsync(file).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        throttler.Release();
-                    }
-                }).ToArray();
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var index = Interlocked.Increment(ref nextIndex);
+                    if (index >= total)
+                        break;
 
-                foreach (var parsed in await Task.WhenAll(tasks).ConfigureAwait(false))
-                {
-                    if (parsed == null || parsed.Id == Guid.Empty)
-                        continue;
+                    var parsed = await parser.ParseHeaderAsync(fileArray[index]).ConfigureAwait(false);
+                    if (parsed != null && parsed.Id != Guid.Empty)
+                    {
+                        lock (parsedItemsLock)
+                        {
+                            parsedItems.Add(parsed);
+                        }
+                    }
 
-                    parsedItems.Add(parsed);
+                    var done = Interlocked.Increment(ref processed);
+                    if ((done % 1000) == 0 || done == total)
+                        progress?.Invoke(done, total);
                 }
-            }
+            }).ToArray();
+
+            await Task.WhenAll(workers).ConfigureAwait(false);
 
             foreach (var parsed in parsedItems.OrderBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
                                            .ThenBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase))
