@@ -383,8 +383,12 @@ function Remove-AllVersions($baseItem){
     $li = $db.GetItem($baseItem.ID, $l)
     if (-not $li) { continue }
     $count = $li.Versions.Count
+    if ($DryRun) {
+      Write-Verbose "DRYRUN Would remove $count version(s) in '$($l.Name)'"
+      continue
+    }
     foreach ($v in $li.Versions.GetVersions()) {
-      if (-not $DryRun) { $v.Versions.RemoveVersion() }
+      $v.Versions.RemoveVersion()
     }
     Write-Verbose "Removed $count version(s) in '$($l.Name)'"
   }
@@ -668,6 +672,12 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
           continue
         }
 
+        if ($DryRun) {
+          Write-Host "DRYRUN Blob: would download and attach '$name' from $sourceUrl" -ForegroundColor Green
+          [void]$changed++
+          continue
+        }
+
         $bytes = Download-Bytes $sourceUrl
         if ($bytes) {
           if (Attach-MediaBytes $item $bytes) {
@@ -708,10 +718,18 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
 
   if (($toReset.Count -gt 0) -or ($toSet.Keys.Count -gt 0)) {
     [void]$item.Editing.BeginEdit()
+    $editSucceeded = $false
     try {
       foreach ($n in $toReset) { [void]$item.Fields[$n].Reset() }
       foreach ($k in $toSet.Keys) { $item[$k] = $toSet[$k] }
-    } finally { [void]$item.Editing.EndEdit() }
+      $editSucceeded = $true
+    } finally {
+      if ($editSucceeded) {
+        [void]$item.Editing.EndEdit()
+      } else {
+        [void]$item.Editing.CancelEdit()
+      }
+    }
     $changed += $toReset.Count + $toSet.Keys.Count
   }
 
@@ -855,6 +873,8 @@ function Dispatch-Instruction($cmd) {
 
 # -------------------- run --------------------
 $processed = 0
+$failed = 0
+$failures = New-Object System.Collections.Generic.List[string]
 foreach ($cmd in (Read-Commands -Url $Url -Path $Path -Embedded $EMBEDDED_JSON)) {
   try {
     Dispatch-Instruction $cmd | Out-Null
@@ -862,11 +882,27 @@ foreach ($cmd in (Read-Commands -Url $Url -Path $Path -Embedded $EMBEDDED_JSON))
     if (($processed % 100) -eq 0) { Write-Host "… Processed $processed items" -ForegroundColor Cyan }
   }
   catch {
-    Write-Warning "Error processing instruction (Action=$($cmd.Action), ItemId=$($cmd.ItemId)): $($_.Exception.Message)"
+    $failed++
+    $action = [string]$cmd.Action
+    $itemId = [string]$cmd.ItemId
+    $message = $_.Exception.Message
+    $detail = "Instruction failed (Action=$action, ItemId=$itemId): $message"
+    $failures.Add($detail) | Out-Null
+    Write-Warning $detail
+    if ($_.ScriptStackTrace) {
+      Write-Warning "Stack: $($_.ScriptStackTrace)"
+    }
   }
 }
 
-Write-Host "✅ Done. Processed $processed instruction(s)." -ForegroundColor Cyan
+if ($failed -gt 0) {
+  Write-Warning "Completed with $failed failed instruction(s)."
+  foreach ($failure in $failures) {
+    Write-Warning " - $failure"
+  }
+}
+
+Write-Host "✅ Done. Processed $processed instruction(s); Failed $failed instruction(s)." -ForegroundColor Cyan
 
 # Dispose contexts
 if ($bulk) { $bulk.Dispose(); $null = $bulk }
