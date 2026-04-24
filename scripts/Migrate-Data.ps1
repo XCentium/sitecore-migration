@@ -6,6 +6,7 @@
   [string]$SourceDownloadHost = $null,
   [string]$SourceDatabase = $null,
   [switch]$ForceBlobUpdate = $false,
+  [bool]$SilentEdits = $true,
   [switch]$VerboseOutput = $true
 )
 
@@ -686,7 +687,7 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
             $editSucceeded = $true
           } finally {
             if ($editSucceeded) {
-              [void]$item.Editing.EndEdit()
+              [void]$item.Editing.EndEdit($false, $SilentEdits)
             } else {
               [void]$item.Editing.CancelEdit()
             }
@@ -785,7 +786,7 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
       $editSucceeded = $true
     } finally {
       if ($editSucceeded) {
-        [void]$item.Editing.EndEdit()
+        [void]$item.Editing.EndEdit($false, $SilentEdits)
       } else {
         [void]$item.Editing.CancelEdit()
       }
@@ -848,7 +849,18 @@ function Handle-RenameItem($cmd) {
   if ([string]::IsNullOrWhiteSpace($cmd.Name) -or $item.Name -ieq $cmd.Name) { Write-Verbose "RenameItem: already '$($item.Name)' — noop."; return $item }
   $unique = Resolve-UniqueName $item.Parent ([string]$cmd.Name) $item.ID
   if ($DryRun) { Write-Host "DRYRUN Rename '$($item.Name)' -> '$unique'" -ForegroundColor Green; return $item }
-  [void]$item.Editing.BeginEdit(); try { $item.Name = $unique } finally { [void]$item.Editing.EndEdit() }
+  [void]$item.Editing.BeginEdit()
+  $editSucceeded = $false
+  try {
+    $item.Name = $unique
+    $editSucceeded = $true
+  } finally {
+    if ($editSucceeded) {
+      [void]$item.Editing.EndEdit($false, $SilentEdits)
+    } else {
+      [void]$item.Editing.CancelEdit()
+    }
+  }
   return $db.GetItem($item.ID)
 }
 
