@@ -332,16 +332,16 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return NormalizeToVersionKey(PublishedVersionKey);
         }
 
-        public FieldContainer NormalizeToVersion(int version)
+        public FieldContainer NormalizeToVersion(int version, bool exactMatchOnly = false, bool keepPaddedVersions = false)
         {
             var targetVersion = version > 0
                 ? version.ToString(CultureInfo.InvariantCulture)
                 : "1";
 
-            return NormalizeToVersionKey(targetVersion);
+            return NormalizeToVersionKey(targetVersion, emitNumericMetadata: true, exactMatchOnly: exactMatchOnly, keepPaddedVersions: keepPaddedVersions);
         }
 
-        private FieldContainer NormalizeToVersionKey(string targetVersion)
+        private FieldContainer NormalizeToVersionKey(string targetVersion, bool emitNumericMetadata = false, bool exactMatchOnly = false, bool keepPaddedVersions = false)
         {
             if (Versioned is null)
                 return this;
@@ -356,12 +356,18 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 }
 
                 if (versions.Count != 1)
-                    throw new InvalidOperationException("NormalizeToFirst(), NormalizeToLatest(), NormalizeToPublished(), and NormalizeToVersion(int) require each language to contain exactly one version. Call Latest(), First(), or Published() first.");
+                    throw new InvalidOperationException("NormalizeToFirst(), NormalizeToLatest(), NormalizeToPublished(), and NormalizeToVersion(int, bool, bool) require each language to contain exactly one version. Call Latest(), First(), or Published() first.");
 
                 var retained = versions.First();
                 var retainedFields = retained.Value is null
                     ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     : new Dictionary<string, string>(retained.Value, StringComparer.OrdinalIgnoreCase);
+
+                if (emitNumericMetadata)
+                {
+                    retainedFields["__TargetExactMatchOnly"] = exactMatchOnly ? "true" : "false";
+                    retainedFields["__KeepPaddedVersions"] = keepPaddedVersions ? "true" : "false";
+                }
 
                 if (!string.Equals(retained.Key, targetVersion, StringComparison.OrdinalIgnoreCase))
                 {

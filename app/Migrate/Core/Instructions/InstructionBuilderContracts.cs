@@ -34,7 +34,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
     {
         IFieldContainerTransform NormalizeToFirst();
         IFieldContainerTransform NormalizeToLatest();
-        IFieldContainerTransform NormalizeToVersion(int version);
+        IFieldContainerTransform NormalizeToVersion(int version, bool exactMatchOnly = false, bool keepPaddedVersions = false);
         IFieldContainerTransform NormalizeToPublished();
         IFieldContainerTransform RenameField(string fieldName, string newName);
         IFieldContainerTransform RenameFields(IDictionary<string, string> renameMap);

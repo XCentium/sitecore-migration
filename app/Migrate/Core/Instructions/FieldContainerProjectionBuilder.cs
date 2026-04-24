@@ -142,10 +142,10 @@ namespace Nevnet.Sitecore.Migration.Instructions
             return this;
         }
 
-        public IFieldContainerTransform NormalizeToVersion(int version)
+        public IFieldContainerTransform NormalizeToVersion(int version, bool exactMatchOnly = false, bool keepPaddedVersions = false)
         {
             var targetVersion = version > 0 ? version : 1;
-            operations.Add(container => container.NormalizeToVersion(targetVersion));
+            operations.Add(container => container.NormalizeToVersion(targetVersion, exactMatchOnly, keepPaddedVersions));
             return this;
         }
 

@@ -22,6 +22,9 @@ The active build is `Migrate.exe` for `generate-instructions` and `build-index`.
 - The repo includes `app/Migrate/Tests` as a sample plugin-style assembly that references `Nevnet.Sitecore.Migration` and uses `[MigrationEntry]`.
 - The source repositories are async all the way. YAML targets `netstandard2.0` and uses async file streams for reads and writes; avoid adding sync file I/O back into the provider layer.
 - The current ship target is multi-targeted `net481;net8.0`; keep the public plugin SDK isolated in `Abstractions`.
+- Keep source selection and target routing separate in the fluent API. `First()`, `Latest()`, and `Published(...)` select source versions; `NormalizeToFirst()`, `NormalizeToLatest()`, `NormalizeToPublished()`, and `NormalizeToVersion(int, bool exactMatchOnly = false, bool keepPaddedVersions = false)` route the target version. First/Latest target routing may create only an initial target version; numeric routing is the only path that pads multiple versions. `NormalizeToPublished()` must warn and skip when no publish-valid target version exists.
+- Versioned maps may carry internal routing metadata (`__SrcLang`, `__SrcVer`, `__TargetExactMatchOnly`, `__KeepPaddedVersions`). Keep these keys in the NDJSON map and ignore them during field writes.
+- Blob-backed fields are represented by an internal sentinel in NDJSON and resolved by the target-side script using runtime source host/database settings. Do not reintroduce download-host plumbing into the CLI surface.
 
 ## Coding Style & Naming Conventions
 Use four-space indentation and braces on their own lines to match the existing code. Prefer `PascalCase` for public types and methods, `camelCase` for locals, and keep async entry points returning `Task`. Use `var` when the inferred type is obvious. Keep `using` directives sorted alphabetically. Prefer async end-to-end provider access and avoid new sync repository/file APIs.

@@ -32,6 +32,11 @@ Notes:
 - `--plugin-assembly` and `--entry-point` let you load a custom generator method from a referenced DLL. `--entry-point` is required. If you omit `--plugin-assembly`, the CLI first checks already-loaded AppDomain assemblies and then scans a local `plugins` folder for attributed entry points. Plugin methods configure `IMigrationBuilder`; the runtime owns execution.
 - `generate-instructions --index` hydrates lookups from a protobuf cache instead of scanning YAML first.
 - `When(...)` is a block guard. Actions before the first `When(...)` run for every item, and a later `When(...)` keeps applying until the next `When(...)` or `Path(...)`.
+- Source selection and target routing are separate concerns. `First()`, `Latest()`, and `Published(...)` choose which source versions enter the pipeline; `NormalizeToFirst()`, `NormalizeToLatest()`, `NormalizeToPublished()`, and `NormalizeToVersion(...)` choose which target version gets updated.
+- `NormalizeToFirst()` and `NormalizeToLatest()` may create a single initial target version when the target language has no version to update. `NormalizeToPublished()` must find a publish-valid target version, otherwise the target script warns and skips.
+- Numeric target routing is explicit. `NormalizeToVersion(...)` supports exact-match-only routing and optional padded-version retention; the target script creates or pads multiple versions only when that mode is selected.
+- Versioned field maps can include internal routing metadata. `__SrcLang` and `__SrcVer` preserve the source version for blob lookups after target normalization; `__TargetExactMatchOnly` and `__KeepPaddedVersions` control numeric target routing. The target-side field writer ignores these keys as fields.
+- Blob-backed fields are serialized as internal sentinels and reconstructed later by the target-side script. The NDJSON stays host-agnostic; the PowerShell step supplies the source host and source database when it rebuilds the media fetch URL.
 - The write side remains NDJSON.
 - Item traversal is parent-first for `RootAndDescendants()` and `DescendantsOnly()`, so parent items are emitted before children. Sibling order is not guaranteed.
 - `.module.json` files are ignored.

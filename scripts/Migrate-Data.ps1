@@ -198,43 +198,183 @@ function Ensure-LanguageVersion($item, [string]$langName){
   } finally { $switch.Dispose() }
 }
 
-function Ensure-NumberedVersion($langItem, [int]$targetVersion){
-  if ($DryRun) { Write-Verbose "Would ensure version $targetVersion in '$($langItem.Language)'" ; return $langItem }
-  $lang = $langItem.Language
-  $current = $db.GetItem($langItem.ID, $lang)
-  while ($current.Version.Number -lt $targetVersion) {
-    $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
-    try { $current = $current.Versions.AddVersion() } finally { $switch.Dispose() }
-    Write-Verbose "Added version -> now $($current.Version.Number) in '$($lang.Name)'"
+function New-VersionCleanupState {
+  return @{
+    PaddedVersions = @{}
+    ExplicitTargets = @{}
   }
-  return $db.GetItem($langItem.ID, $lang, [Sitecore.Data.Version]::Parse($targetVersion))
 }
 
-function Resolve-FirstVersion($langItem){
-  if ($DryRun) { Write-Verbose "Would resolve first version in '$($langItem.Language)'" ; return $langItem }
-
-  $lang = $langItem.Language
-  $current = $db.GetItem($langItem.ID, $lang)
-  if (-not $current) { return $null }
-
-  $versions = @()
-  try {
-    $versions = $current.Versions.GetVersions() | Sort-Object { [int]$_.Version.Number }
-  } catch {
-    $versions = @($current)
+function Add-VersionLedgerEntry([hashtable]$ledger, [string]$languageName, [int]$versionNumber, [bool]$keepPaddedVersions = $false) {
+  if (-not $ledger -or [string]::IsNullOrWhiteSpace($languageName) -or $versionNumber -le 0) {
+    return
   }
 
-  if ($versions -and $versions.Count -gt 0) {
-    return $versions[0]
+  $languageKey = $languageName.Trim()
+  if (-not $ledger.ContainsKey($languageKey) -or -not $ledger[$languageKey]) {
+    $ledger[$languageKey] = @{}
+  }
+
+  $versions = $ledger[$languageKey]
+  if (-not $versions.ContainsKey($versionNumber)) {
+    $versions[$versionNumber] = [bool]$keepPaddedVersions
+  }
+  elseif ($keepPaddedVersions) {
+    $versions[$versionNumber] = $true
+  }
+}
+
+function Remove-PaddedVersionsForInstruction($item, [hashtable]$state) {
+  if (-not $item -or -not $state) {
+    return
+  }
+
+  $paddedVersions = $state.PaddedVersions
+  $explicitTargets = $state.ExplicitTargets
+  if (-not $paddedVersions -or $paddedVersions.Count -lt 1) {
+    return
+  }
+
+  foreach ($languageName in @($paddedVersions.Keys)) {
+    $versions = $paddedVersions[$languageName]
+    if (-not $versions -or $versions.Count -lt 1) {
+      continue
+    }
+
+    $language = [Sitecore.Globalization.Language]::Parse([string]$languageName)
+    $explicit = $null
+    if ($explicitTargets -and $explicitTargets.ContainsKey($languageName)) {
+      $explicit = $explicitTargets[$languageName]
+    }
+
+    foreach ($versionNumber in @($versions.Keys | Sort-Object -Descending)) {
+      if ([bool]$versions[$versionNumber]) {
+        continue
+      }
+
+      if ($explicit -and $explicit.ContainsKey($versionNumber)) {
+        continue
+      }
+
+      $versionItem = $db.GetItem($item.ID, $language, [Sitecore.Data.Version]::Parse([string]$versionNumber))
+      if (-not $versionItem) {
+        continue
+      }
+
+      if ($DryRun) {
+        Write-Verbose "Would delete padded version $versionNumber for $($versionItem.Paths.FullPath) ($($language.Name))"
+        continue
+      }
+
+      try {
+        $versionItem.Versions.RemoveVersion()
+        Write-Verbose "Deleted padded version $versionNumber for $($versionItem.Paths.FullPath) ($($language.Name))"
+      } catch {
+        Write-Warning "Failed to delete padded version $versionNumber for $($versionItem.Paths.FullPath) ($($language.Name)): $($_.Exception.Message)"
+      }
+    }
+  }
+}
+
+function Ensure-NumberedVersion($item, [string]$langName, [int]$targetVersion, [bool]$exactMatchOnly = $false, [bool]$keepPaddedVersions = $false, [hashtable]$state = $null){
+  if ($targetVersion -le 0) { $targetVersion = 1 }
+
+  $lang = [Sitecore.Globalization.Language]::Parse($langName)
+  $current = $db.GetItem($item.ID, $lang)
+
+  if ($DryRun) {
+    $targetItem = $db.GetItem($item.ID, $lang, [Sitecore.Data.Version]::Parse($targetVersion))
+    if ($targetItem) {
+      return $targetItem
+    }
+
+    if ($exactMatchOnly) {
+      Write-Warning "Exact target version $targetVersion not found for '$($item.Paths.FullPath)' in '$langName'; skipping."
+      return $null
+    }
+
+    $currentVersion = if ($current) { [int]$current.Version.Number } else { 0 }
+    if ($currentVersion -gt $targetVersion) {
+      Write-Warning "Target version $targetVersion is below the current latest version $currentVersion for '$($item.Paths.FullPath)' in '$langName'; skipping."
+      return $null
+    }
+
+    Write-Verbose "Would ensure version $targetVersion in '$langName'; skipping field comparison because the target version does not exist in dry-run."
+    return $null
+  }
+
+  if (-not $current -or $current.Versions.Count -lt 1) {
+    if ($exactMatchOnly) {
+      Write-Warning "Exact target version $targetVersion not found for '$($item.Paths.FullPath)' in '$langName'; skipping."
+      return $null
+    }
+
+    $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
+    try {
+      $base = $db.GetItem($item.ID)
+      if ($base -and $base.Versions.Count -lt 1) {
+        $base = $base.Versions.AddVersion()
+        if ($state) { Add-VersionLedgerEntry $state.PaddedVersions $langName ([int]$base.Version.Number) $keepPaddedVersions }
+      }
+      $current = $db.GetItem($item.ID, $lang)
+    } finally { $switch.Dispose() }
+  }
+
+  $existingTarget = $db.GetItem($item.ID, $lang, [Sitecore.Data.Version]::Parse($targetVersion))
+  if ($existingTarget) {
+    return $existingTarget
+  }
+
+  if ($exactMatchOnly) {
+    Write-Warning "Exact target version $targetVersion not found for '$($item.Paths.FullPath)' in '$langName'; skipping."
+    return $null
+  }
+
+  if (-not $current) {
+    return $null
+  }
+
+  if ($current.Version.Number -gt $targetVersion) {
+    Write-Warning "Target version $targetVersion is below the current latest version $($current.Version.Number) for '$($item.Paths.FullPath)' in '$langName'; skipping."
+    return $null
+  }
+
+  while ($current.Version.Number -lt $targetVersion) {
+    $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
+    try {
+      $current = $current.Versions.AddVersion()
+      if ($state) { Add-VersionLedgerEntry $state.PaddedVersions $langName ([int]$current.Version.Number) $keepPaddedVersions }
+    } finally { $switch.Dispose() }
+    Write-Verbose "Added version -> now $($current.Version.Number) in '$($lang.Name)'"
+  }
+
+  return $db.GetItem($item.ID, $lang, [Sitecore.Data.Version]::Parse($targetVersion))
+}
+
+function Resolve-FirstVersion($item, [string]$langName){
+  if ([string]::IsNullOrWhiteSpace($langName)) { return $null }
+  if ($DryRun) { Write-Verbose "Would resolve first version in '$langName'" ; return $db.GetItem($item.ID, [Sitecore.Globalization.Language]::Parse($langName)) }
+
+  $lang = [Sitecore.Globalization.Language]::Parse($langName)
+  $current = $db.GetItem($item.ID, $lang)
+  if ($current -and $current.Versions.Count -gt 0) {
+    try {
+      $versions = $current.Versions.GetVersions() | Sort-Object { [int]$_.Version.Number }
+      if ($versions -and $versions.Count -gt 0) {
+        return $versions[0]
+      }
+    } catch {
+      return $current
+    }
   }
 
   $switch = New-Object Sitecore.Globalization.LanguageSwitcher $lang
   try {
-    $base = $db.GetItem($langItem.ID)
+    $base = $db.GetItem($item.ID)
     if ($base -and $base.Versions.Count -lt 1) {
       $base = $base.Versions.AddVersion()
     }
-    return $db.GetItem($langItem.ID, $lang)
+    return $db.GetItem($item.ID, $lang)
   } finally { $switch.Dispose() }
 }
 
@@ -334,11 +474,12 @@ function Resolve-SourceBlobUrl([string]$value, [string]$sourceLanguage = $null, 
   return $builder.Uri.AbsoluteUri
 }
 
-function Resolve-LatestVersion($langItem){
-  if ($DryRun) { Write-Verbose "Would resolve latest version in '$($langItem.Language)'" ; return $langItem }
+function Resolve-LatestVersion($item, [string]$langName){
+  if ([string]::IsNullOrWhiteSpace($langName)) { return $null }
+  if ($DryRun) { Write-Verbose "Would resolve latest version in '$langName'" ; return $db.GetItem($item.ID, [Sitecore.Globalization.Language]::Parse($langName)) }
 
-  $lang = $langItem.Language
-  $current = $db.GetItem($langItem.ID, $lang)
+  $lang = [Sitecore.Globalization.Language]::Parse($langName)
+  $current = $db.GetItem($item.ID, $lang)
   if (-not $current) { return $null }
 
   $versions = @()
@@ -352,14 +493,15 @@ function Resolve-LatestVersion($langItem){
     return $versions[-1]
   }
 
-  return Ensure-LanguageVersion $langItem $lang
+    return Ensure-LanguageVersion $item $langName
 }
 
-function Resolve-PublishedVersion($langItem){
-  if ($DryRun) { Write-Verbose "Would resolve published version in '$($langItem.Language)'" ; return $langItem }
+function Resolve-PublishedVersion($item, [string]$langName){
+  if ([string]::IsNullOrWhiteSpace($langName)) { return $null }
+  if ($DryRun) { Write-Verbose "Would resolve published version in '$langName'" ; return $db.GetItem($item.ID, [Sitecore.Globalization.Language]::Parse($langName)) }
 
-  $lang = $langItem.Language
-  $current = $db.GetItem($langItem.ID, $lang)
+  $lang = [Sitecore.Globalization.Language]::Parse($langName)
+  $current = $db.GetItem($item.ID, $lang)
   if (-not $current) { return $null }
 
   try {
@@ -374,28 +516,33 @@ function Resolve-PublishedVersion($langItem){
   return $null
 }
 
-function Resolve-TargetVersion($langItem, [string]$versionSelector) {
+function Resolve-TargetVersion($item, [string]$languageName, [string]$versionSelector, [bool]$exactMatchOnly = $false, [bool]$keepPaddedVersions = $false, [hashtable]$state = $null) {
   if ([string]::IsNullOrWhiteSpace($versionSelector)) { return $null }
 
   if ($versionSelector -ieq 'First') {
-    return Resolve-FirstVersion $langItem
+    return Resolve-FirstVersion $item $languageName
   }
 
   if ($versionSelector -ieq 'Latest') {
-    return Resolve-LatestVersion $langItem
+    return Resolve-LatestVersion $item $languageName
   }
 
   if ($versionSelector -ieq 'Published') {
-    return Resolve-PublishedVersion $langItem
+    return Resolve-PublishedVersion $item $languageName
   }
 
   $parsedVersion = 0
   if (-not [int]::TryParse($versionSelector, [ref]$parsedVersion)) {
-    Write-Warning "Unsupported target version selector '$versionSelector' on $($langItem.Paths.FullPath); skipping."
+    Write-Warning "Unsupported target version selector '$versionSelector' on $($item.Paths.FullPath); skipping."
     return $null
   }
 
-  return Ensure-NumberedVersion $langItem $parsedVersion
+  $resolved = Ensure-NumberedVersion $item $languageName $parsedVersion $exactMatchOnly $keepPaddedVersions $state
+  if ($resolved) {
+    if ($state) { Add-VersionLedgerEntry $state.ExplicitTargets $languageName $parsedVersion $true }
+  }
+
+  return $resolved
 }
 
 function Download-Bytes([string]$url) {
@@ -460,7 +607,7 @@ function Apply-FieldMap($item, $map, [ValidateSet('Shared','Unversioned','Versio
   foreach ($p in $map.PSObject.Properties) {
     $name = [string]$p.Name
     $val  = $p.Value
-    if ($name -ieq '__SrcLang' -or $name -ieq '__SrcVer') { continue }
+    if ($name -ieq '__SrcLang' -or $name -ieq '__SrcVer' -or $name -ieq '__TargetExactMatchOnly' -or $name -ieq '__KeepPaddedVersions') { continue }
     $fld  = $item.Fields[$name]
     if (-not $fld) { Write-Warning "[$($item.Paths.FullPath)] missing field '$name' (skipping)"; continue }
 
@@ -644,33 +791,52 @@ function Handle-UpdateFields($cmd) {
 
   $applied = 0
   $fields = $cmd.Fields
+  $state = New-VersionCleanupState
 
-  if ($fields -and $fields.PSObject.Properties.Name -contains 'Shared' -and $fields.Shared) {
-    $applied += Apply-FieldMap $item $fields.Shared 'Shared'
-  }
-  if ($fields -and $fields.PSObject.Properties.Name -contains 'Unversioned' -and $fields.Unversioned) {
-    foreach ($lp in $fields.Unversioned.PSObject.Properties) {
-      $li = Ensure-LanguageVersion $item $lp.Name
-      $applied += Apply-FieldMap $li $lp.Value 'Unversioned'
+  try {
+    if ($fields -and $fields.PSObject.Properties.Name -contains 'Shared' -and $fields.Shared) {
+      $applied += Apply-FieldMap $item $fields.Shared 'Shared'
     }
-  }
-  if ($fields -and $fields.PSObject.Properties.Name -contains 'Versioned' -and $fields.Versioned) {
-    foreach ($lp in $fields.Versioned.PSObject.Properties) {
-      $li = Ensure-LanguageVersion $item $lp.Name
-      foreach ($vp in $lp.Value.PSObject.Properties) {
-        $vi = Resolve-TargetVersion $li ([string]$vp.Name)
-        if (-not $vi) { continue }
-        $applied += Apply-FieldMap $vi $vp.Value 'Versioned' ([string]$lp.Name) ([string]$vp.Name)
+    if ($fields -and $fields.PSObject.Properties.Name -contains 'Unversioned' -and $fields.Unversioned) {
+      foreach ($lp in $fields.Unversioned.PSObject.Properties) {
+        $li = Ensure-LanguageVersion $item $lp.Name
+        $applied += Apply-FieldMap $li $lp.Value 'Unversioned'
       }
     }
-  }
+    if ($fields -and $fields.PSObject.Properties.Name -contains 'Versioned' -and $fields.Versioned) {
+      foreach ($lp in $fields.Versioned.PSObject.Properties) {
+        foreach ($vp in $lp.Value.PSObject.Properties) {
+          $versionName = [string]$vp.Name
+          $versionMap = $vp.Value
+          $exactMatchOnly = $false
+          $exactProp = $versionMap.PSObject.Properties['__TargetExactMatchOnly']
+          if ($exactProp -and -not [string]::IsNullOrWhiteSpace([string]$exactProp.Value)) {
+            [void][bool]::TryParse(([string]$exactProp.Value).Trim(), [ref]$exactMatchOnly)
+          }
 
-  if ($applied -gt 0) {
-    Write-Verbose ("UpdateFields: applied {0} map(s) to {1}" -f $applied, $item.Paths.FullPath)
-  } else {
-    Write-Verbose ("UpdateFields: no field changes for {0}" -f $item.Paths.FullPath)
+          $keepPaddedVersions = $false
+          $keepProp = $versionMap.PSObject.Properties['__KeepPaddedVersions']
+          if ($keepProp -and -not [string]::IsNullOrWhiteSpace([string]$keepProp.Value)) {
+            [void][bool]::TryParse(([string]$keepProp.Value).Trim(), [ref]$keepPaddedVersions)
+          }
+
+          $vi = Resolve-TargetVersion $item ([string]$lp.Name) $versionName $exactMatchOnly $keepPaddedVersions $state
+          if (-not $vi) { continue }
+          $applied += Apply-FieldMap $vi $versionMap 'Versioned' ([string]$lp.Name) $versionName
+        }
+      }
+    }
+
+    if ($applied -gt 0) {
+      Write-Verbose ("UpdateFields: applied {0} map(s) to {1}" -f $applied, $item.Paths.FullPath)
+    } else {
+      Write-Verbose ("UpdateFields: no field changes for {0}" -f $item.Paths.FullPath)
+    }
+    return $applied
   }
-  return $applied
+  finally {
+    Remove-PaddedVersionsForInstruction $item $state
+  }
 }
 
 # -------------------- dispatcher --------------------
@@ -699,6 +865,7 @@ foreach ($cmd in (Read-Commands -Url $Url -Path $Path -Embedded $EMBEDDED_JSON))
     Write-Warning "Error processing instruction (Action=$($cmd.Action), ItemId=$($cmd.ItemId)): $($_.Exception.Message)"
   }
 }
+
 Write-Host "✅ Done. Processed $processed instruction(s)." -ForegroundColor Cyan
 
 # Dispose contexts

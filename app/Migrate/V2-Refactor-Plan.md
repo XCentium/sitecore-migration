@@ -19,9 +19,16 @@ Refactor the migration tool so the source of truth is a file-backed repository o
   - `RootAndDescendants()`
   - `When(...)` as a block guard
   - `Then(...)`
+- Replaced the implicit normalize default with explicit target-routing methods:
+  - `NormalizeToFirst()`
+  - `NormalizeToLatest()`
+  - `NormalizeToPublished()`
+  - `NormalizeToVersion(int, bool exactMatchOnly = false, bool keepPaddedVersions = false)`
+- Documented target routing semantics: First/Latest may create only an initial target version, Published requires an existing publish-valid target version, and numeric routing is the only mode that pads multiple versions.
 - Removed `ExecuteAsync()` from the plugin contract.
 - Kept `FieldContainer` as the instruction payload shape.
 - Added helper methods for source-backed field access.
+- Added blob sentinels so the runtime can reconstruct media URLs later without baking source-host details into the NDJSON.
 - Added a protobuf-based persisted lookup cache and a `build-index` command.
 - Scoped the field cache to the active `.Path()` execution.
 - Trimmed the parser's biggest allocation hotspots by switching to streaming reads and cheaper string handling.
@@ -44,6 +51,8 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - YAML parsing covers the current source-set shape, including shared fields, language-level unversioned fields, and versioned fields.
 - The generator runs end to end against the current source set, but the parity rule block is still commented out.
 - `When(...)` now behaves as a block guard: actions before the first `When(...)` apply to all items, and a later `When(...)` remains active until the next `When(...)` or `Path(...)`.
+- Numeric target routing is explicit and supports exact-match-only mode plus optional padded-version cleanup. Internal map keys (`__SrcLang`, `__SrcVer`, `__TargetExactMatchOnly`, `__KeepPaddedVersions`) are part of the NDJSON routing metadata and are ignored by field writes.
+- Blob-backed fields remain host-agnostic in NDJSON; the target-side script reconstructs the fetch URL from the serialized relative path plus runtime source host/database settings.
 - The protobuf cache stores lookup state only; it does not replace the YAML files for lazy field hydration.
 - Field names currently come from YAML `Hint` values when present, with a fallback in code for malformed files.
 - The custom generator hook uses an attributed method in an external assembly and configures `IMigrationBuilder`; the runtime owns execution. If no plugin assembly is specified, the CLI checks already-loaded AppDomain assemblies first and then scans a local `plugins` folder for attributed entry points.
