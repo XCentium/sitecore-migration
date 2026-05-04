@@ -16,7 +16,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/content/Readynest/home")
                 .RootAndDescendants()
                 .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Equals(c.RootItem) ? "/sitecore/content/mgic/readynest" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             ;
         }

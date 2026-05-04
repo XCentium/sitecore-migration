@@ -46,17 +46,17 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/layout/Renderings/MGIC")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             .Path("/sitecore/layout/Placeholder Settings/Project/MGIC")
             .DescendantsOnly()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/layout/Placeholder Settings/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             .Path("/sitecore/layout/Renderings/Project/MGIC")
             .DescendantsOnly()
             .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/layout/Renderings/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             .AsParallel(8);
         }

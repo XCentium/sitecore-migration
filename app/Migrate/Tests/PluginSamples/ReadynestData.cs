@@ -16,7 +16,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/content/Readynest/Global")
                 .DescendantsOnly()
                 .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/readynest/Data" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/Readynest/settings/Datasources")
                 .Path("/sitecore/content/Readynest/settings/Footer Settings")
@@ -25,7 +25,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/content/Readynest/settings/Story Types")
                 .RootAndDescendants()
                 .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Equals(c.RootItem) ? "/sitecore/content/mgic/readynest/Settings" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/Presentation/Partial Designs")
                 .DescendantsOnly()
@@ -40,7 +40,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                         instruction.TemplateId = Guid.Parse("{9A721785-0352-4495-A57B-2B1461BFC6B9}");
                     return instruction;
                 })
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             ;
         }

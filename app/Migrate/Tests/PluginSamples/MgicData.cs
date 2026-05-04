@@ -27,7 +27,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/content/MGIC/MGIC/Settings/Twitter Apps")
                 .RootAndDescendants()
                 .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic/Settings" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/Presentation/Page Designs")
                 .DescendantsOnly()
@@ -42,7 +42,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                         instruction.TemplateId = Guid.Parse("{B85B6FCB-F5C2-42DC-AD21-A7D6914CDEF6}");
                     return instruction;
                 })
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/Presentation/Partial Designs")
                 .DescendantsOnly()
@@ -57,27 +57,32 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                         instruction.TemplateId = Guid.Parse("{9A721785-0352-4495-A57B-2B1461BFC6B9}");
                     return instruction;
                 })
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/Presentation/Placeholder Settings")
                 .DescendantsOnly()
-                .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/readynest/Presentation/Placeholder Settings" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic/Presentation/Placeholder Settings" : c.Item.ParentId.ToIDString()))
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/Presentation/Styles")
                 .DescendantsOnly()
-                .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/readynest/Presentation/Styles" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic/Presentation/Styles" : c.Item.ParentId.ToIDString()))
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+
+                .Path("/sitecore/content/MGIC/MGIC/Presentation/Rendering Parameters")
+                .RootAndDescendants()
+                .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Equals(c.RootItem) ? "/sitecore/content/MGIC/MGIC/Presentation" : c.Item.ParentId.ToIDString()))
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/MGIC Dictionary")
                 .DescendantsOnly()
                 .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic/Dictionary" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
                 .Path("/sitecore/content/MGIC/MGIC/Data")
                 .DescendantsOnly()
                 .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic/Data" : c.Item.ParentId.ToIDString()))
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             ;
         }

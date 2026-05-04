@@ -37,6 +37,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         public ISourceRepository Repository => repository;
         public IPathContext Context => context;
         public ISourceItem Parent { get; }
+        public IReadOnlyList<ISourceItem> Children => ChildrenAsync().GetAwaiter().GetResult();
         public Guid Id { get; }
         public Guid ParentId { get; }
         public Guid TemplateId { get; }
@@ -44,6 +45,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         public string Path { get; }
         public string FilePath { get; }
         public string Database => repository.DatabaseName;
+        public FieldContainer Fields => GetFieldsAsync(fieldNames: null, renameFields: null).GetAwaiter().GetResult();
 
         public bool Equals(SourceItem other)
         {

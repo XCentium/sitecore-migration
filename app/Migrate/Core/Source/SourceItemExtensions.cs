@@ -20,12 +20,12 @@ namespace Nevnet.Sitecore.Migration.Source
             "__Icon", "__Help", "__Base template"
         };
 
-        public static async Task<FieldContainer> GetFieldsAsync(this ISourceItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default)
+        internal static async Task<FieldContainer> GetFieldsAsync(this ISourceItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default)
         {
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
 
-            var raw = await item.GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+            var raw = await item.Repository.GetFieldsAsync(item.Id, item.Context, cancellationToken).ConfigureAwait(false);
             var result = new FieldContainer();
 
             bool Include(string fieldName, string value)
@@ -88,12 +88,12 @@ namespace Nevnet.Sitecore.Migration.Source
             };
         }
 
-        public static async Task<string> GetFieldValueAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
+        internal static async Task<string> GetFieldValueAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
 
-            var fields = await item.GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+            var fields = await item.Repository.GetFieldsAsync(item.Id, item.Context, cancellationToken).ConfigureAwait(false);
 
             if (fields.TryGetShared(fieldName, out var sharedValue))
                 return sharedValue;
@@ -126,9 +126,9 @@ namespace Nevnet.Sitecore.Migration.Source
             return null;
         }
 
-        public static async Task<IReadOnlyList<Guid>> GetReferenceIdsAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
+        internal static async Task<IReadOnlyList<Guid>> GetReferenceIdsAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
-            var value = await item.GetFieldValueAsync(fieldName, version, language, cancellationToken).ConfigureAwait(false);
+            var value = await GetFieldValueAsync(item, fieldName, version, language, cancellationToken).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(value))
                 return Array.Empty<Guid>();
 
@@ -146,9 +146,9 @@ namespace Nevnet.Sitecore.Migration.Source
             return ids;
         }
 
-        public static async Task<ISourceItem> GetReferenceAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
+        internal static async Task<ISourceItem> GetReferenceAsync(this ISourceItem item, string fieldName, int? version = null, string language = null, CancellationToken cancellationToken = default)
         {
-            var referenceId = (await item.GetReferenceIdsAsync(fieldName, version, language, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+            var referenceId = (await GetReferenceIdsAsync(item, fieldName, version, language, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
             return referenceId == Guid.Empty ? null : await item.Repository.GetByIdAsync(referenceId, item.Context, cancellationToken).ConfigureAwait(false);
         }
 

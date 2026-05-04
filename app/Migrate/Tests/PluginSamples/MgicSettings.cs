@@ -21,7 +21,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/system/Workflows/Story Comment Workflow")
                 .RootAndDescendants()
                 .CreateItem()
-                .UpdateFields((c, f) => f.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
 
             //// Announcements
             //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()
