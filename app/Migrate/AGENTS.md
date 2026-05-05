@@ -2,8 +2,8 @@
 
 ## Project Structure & Module Organization
 Source lives in four project folders under `app`:
-- `Abstractions` for the public plugin SDK and source contracts.
-- `Core` for the runtime builder, instruction serialization, and host-agnostic task handlers.
+- `Sdk` for the public plugin SDK and source contracts.
+- `Runtime` for the runtime builder, instruction serialization, and host-agnostic task handlers.
 - `Yaml` for the YAML-backed source repository and index builder.
 - `Cli` for the console host and command wiring.
 
@@ -21,7 +21,7 @@ The active build is `Migrate.exe` for `generate-instructions` and `build-index`.
 - `--plugin-assembly` and `--entry-point` are the extension hooks for custom generator methods that receive `IMigrationBuilder`. If `--plugin-assembly` is omitted, the CLI checks already-loaded AppDomain assemblies and then a local `plugins` folder for attributed entry points.
 - The repo includes `app/Migrate/Tests` as a sample plugin-style assembly that references `Nevnet.Sitecore.Migration` and uses `[MigrationEntry]`.
 - The source repositories are async all the way. YAML targets `netstandard2.0` and uses async file streams for reads and writes; avoid adding sync file I/O back into the provider layer.
-- The current ship target is multi-targeted `net481;net8.0`; keep the public plugin SDK isolated in `Abstractions`.
+- The current ship target is multi-targeted `net481;net8.0`; keep the public plugin SDK isolated in `Sdk`.
 - Keep source selection and target routing separate in the fluent API. `First()`, `Latest()`, and `Published(...)` select source versions; `NormalizeToFirst()`, `NormalizeToLatest()`, `NormalizeToPublished()`, and `NormalizeToVersion(int, bool exactMatchOnly = false, bool keepPaddedVersions = false)` route the target version. First/Latest target routing may create only an initial target version; numeric routing is the only path that pads multiple versions. `NormalizeToPublished()` must warn and skip when no publish-valid target version exists.
 - Versioned maps may carry internal routing metadata (`__SrcLang`, `__SrcVer`, `__TargetExactMatchOnly`, `__KeepPaddedVersions`). Keep these keys in the NDJSON map and ignore them during field writes.
 - Blob-backed fields are represented by an internal sentinel in NDJSON and resolved by the target-side script using runtime source host/database settings. Do not reintroduce download-host plumbing into the CLI surface.
@@ -38,7 +38,7 @@ We do not yet ship automated tests; validate changes by running the command that
 Use short imperative commit messages such as `Instructions: add index cache`. Each PR should link the related ticket, describe the motivation, call out any command-line prerequisites, and mention how to validate the change locally.
 
 ## Configuration & Security Tips
-Pass secrets and environment-specific values on the command line or through your own wrapper script, and keep them out of source control. The current source set is the folder passed to `--source`, typically `./items`. The source-driven commands accept `--provider` / `-p`; `yaml` is the default and only implemented provider today. Ignore `.module.json` files unless a task explicitly requires them. The Release publish artifacts currently live under `Cli\bin\Release\`. Keep `Nevnet.Sitecore.Migration` as the only referenceable plugin SDK for external authors.
+Pass secrets and environment-specific values on the command line or through your own wrapper script, and keep them out of source control. The current source set is the folder passed to `--source`, typically `./items`. The source-driven commands accept `--provider` / `-p`; `yaml` is the default and only implemented provider today. Ignore `.module.json` files unless a task explicitly requires them. The Release publish artifacts currently live under `Cli\bin\Release\`. Keep `Nevnet.Sitecore.Migration.Sdk` as the only referenceable plugin SDK for external authors.
 
 # For Codex
 

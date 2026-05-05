@@ -1,6 +1,6 @@
-using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Plugins;
-using Nevnet.Sitecore.Migration.Source;
+using Nevnet.Sitecore.Migration.Sdk.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
+using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
@@ -47,17 +47,17 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/templates/Feature/Workflow")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             .Path("/sitecore/templates/Project")
             .DescendantsOnly()
-            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+            .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/templates/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             .Path("/sitecore/templates/Branches/Project")
             .DescendantsOnly()
-            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/templates/Branches/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+            .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/templates/Branches/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             //// Announcements
             //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()

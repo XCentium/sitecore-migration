@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Serialization;
+
+namespace Nevnet.Sitecore.Migration.Sdk.Instructions
+{
+    public sealed class FieldContainer
+    {
+        public const string ResetValue = "[[Reset]]";
+        public const string BlobSentinel = "[[Blob]]";
+        public const string FirstVersionKey = "First";
+        public const string LatestVersionKey = "Latest";
+        public const string PublishedVersionKey = "Published";
+
+        // Null until first use → omitted from JSON when null
+        [JsonPropertyName("Shared")]
+        public Dictionary<string, string> Shared { get; set; }
+
+        [JsonPropertyName("Unversioned")]
+        public Dictionary<string, Dictionary<string, string>> Unversioned { get; set; }
+
+        [JsonPropertyName("Versioned")]
+        public Dictionary<string, Dictionary<string, Dictionary<string, string>>> Versioned { get; set; }
+
+        public IFieldContainerSelector Project()
+        {
+            return new FieldContainerBuilder(this);
+        }
+
+        public FieldContainer Clone()
+        {
+            return new FieldContainer
+            {
+                Shared = Shared is null
+                    ? null
+                    : new Dictionary<string, string>(Shared, StringComparer.OrdinalIgnoreCase),
+                Unversioned = Unversioned is null
+                    ? null
+                    : Unversioned.ToDictionary(
+                        lang => lang.Key,
+                        lang => new Dictionary<string, string>(lang.Value, StringComparer.OrdinalIgnoreCase),
+                        StringComparer.OrdinalIgnoreCase),
+                Versioned = Versioned is null
+                    ? null
+                    : Versioned.ToDictionary(
+                        lang => lang.Key,
+                        lang => lang.Value.ToDictionary(
+                            version => version.Key,
+                            version => new Dictionary<string, string>(version.Value, StringComparer.OrdinalIgnoreCase),
+                            StringComparer.OrdinalIgnoreCase),
+                        StringComparer.OrdinalIgnoreCase)
+            };
+        }
+
+        // ---- add/set helpers (allocate lazily) ----
+        internal FieldContainer SetShared(string field, string value)
+        {
+            if (value == null)
+                return this;
+
+            (Shared ??= new(StringComparer.OrdinalIgnoreCase))[field] = value;
+            return this;
+        }
+
+        internal FieldContainer SetUnversioned(string lang, string field, string value)
+        {
+            Unversioned ??= new();
+            var map = Unversioned.TryGetValue(lang, out var m)
+                ? m : (Unversioned[lang] = new(StringComparer.OrdinalIgnoreCase));
+            map[field] = value;
+            return this;
+        }
+
+        internal FieldContainer SetUnversioned(string field, string value)
+        {
+            if (Unversioned == null)
+                return this;
+
+            foreach (var lang in Unversioned)
+                lang.Value[field] = value;
+
+            return this;
+        }
+
+        internal FieldContainer SetVersioned(string lang, int version, string field, string value)
+        {
+            return SetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, value);
+        }
+
+        internal FieldContainer SetVersioned(string lang, string version, string field, string value)
+        {
+            Versioned ??= new(StringComparer.OrdinalIgnoreCase);
+            var versions = Versioned.TryGetValue(lang, out var vv)
+                ? vv : (Versioned[lang] = new(StringComparer.OrdinalIgnoreCase));
+            var map = versions.TryGetValue(version, out var m)
+                ? m : (versions[version] = new(StringComparer.OrdinalIgnoreCase));
+            map[field] = value;
+            return this;
+        }
+
+        internal FieldContainer SetVersioned(string field, string value)
+        {
+            if (Versioned == null)
+                return this;
+
+            foreach (var lang in Versioned)
+                foreach (var ver in lang.Value)
+                    ver.Value[field] = value;
+
+            return this;
+        }
+
+        internal FieldContainer Compute(Action<FieldContainer> action)
+        {
+            action?.Invoke(this);
+
+            return this;
+        }
+
+        internal FieldContainer EnsureLanguage(string lang)
+        {
+            Unversioned ??= new();
+            var map = Unversioned.TryGetValue(lang, out var m)
+                ? m : (Unversioned[lang] = new(StringComparer.OrdinalIgnoreCase));
+            return this;
+        }
+
+        internal FieldContainer EnsureVersion(string lang, int version)
+        {
+            return EnsureVersion(lang, version.ToString(CultureInfo.InvariantCulture));
+        }
+
+        internal FieldContainer EnsureVersion(string lang, string version)
+        {
+            Versioned ??= new(StringComparer.OrdinalIgnoreCase);
+            var versions = Versioned.TryGetValue(lang, out var vv)
+                ? vv : (Versioned[lang] = new(StringComparer.OrdinalIgnoreCase));
+            var map = versions.TryGetValue(version, out var m)
+                ? m : (versions[version] = new(StringComparer.OrdinalIgnoreCase));
+            return this;
+        }
+
+        internal FieldContainer EnsureFirstVersion(string lang)
+        {
+            return EnsureVersion(lang, FirstVersionKey);
+        }
+
+        internal FieldContainer SetFirstVersion(string lang, string field, string value)
+        {
+            return SetVersioned(lang, FirstVersionKey, field, value);
+        }
+
+        internal FieldContainer ResetRenderings()
+        {
+            SetShared("__Renderings", ResetValue);
+
+            foreach (var lang in Versioned)
+                foreach (var ver in lang.Value)
+                    SetVersioned(lang.Key, ver.Key, "__Final Renderings", ResetValue);
+
+            return this;
+        }
+
+        // ---- optional getters (safe when null) ----
+        public bool TryGetShared(string field, out string value)
+        {
+            value = default!; // or "" if you prefer
+            return Shared is not null
+                && Shared.TryGetValue(field, out value);
+        }
+
+        public bool TryGetUnversioned(string lang, string field, out string value)
+        {
+            value = default!;
+            return Unversioned is not null
+                && Unversioned.TryGetValue(lang, out var map)
+                && map.TryGetValue(field, out value);
+        }
+
+        public bool TryGetVersioned(string lang, int version, string field, out string value)
+        {
+            return TryGetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, out value);
+        }
+
+        public bool TryGetVersioned(string lang, string version, string field, out string value)
+        {
+            value = default!;
+            return Versioned is not null
+                && Versioned.TryGetValue(lang, out var versions)
+                && versions.TryGetValue(version, out var map)
+                && map.TryGetValue(field, out value);
+        }
+
+        public string GetShared(string field, string defaultValue = null)
+        {
+            return TryGetShared(field, out var value) ? value : defaultValue;
+        }
+
+        public string GetUnversioned(string lang, string field, string defaultValue = null)
+        {
+            return TryGetUnversioned(lang, field, out var value) ? value : defaultValue;
+        }
+
+        public string GetVersioned(string lang, int version, string field, string defaultValue = null)
+        {
+            return GetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, defaultValue);
+        }
+
+        public string GetVersioned(string lang, string version, string field, string defaultValue = null)
+        {
+            return TryGetVersioned(lang, version, field, out var value) ? value : defaultValue;
+        }
+
+        public string GetValue(string fieldName, string language = null, int? version = null, string defaultValue = null)
+        {
+            if (string.IsNullOrWhiteSpace(fieldName))
+                return defaultValue;
+
+            if (TryGetShared(fieldName, out var sharedValue))
+                return sharedValue;
+
+            if (!string.IsNullOrWhiteSpace(language) && version.HasValue && TryGetVersioned(language, version.Value, fieldName, out var versionedValue))
+                return versionedValue;
+
+            if (!string.IsNullOrWhiteSpace(language) && TryGetUnversioned(language, fieldName, out var unversionedValue))
+                return unversionedValue;
+
+            if (Unversioned != null)
+            {
+                foreach (var lang in Unversioned.Values)
+                    if (lang.TryGetValue(fieldName, out var value))
+                        return value;
+            }
+
+            if (Versioned != null)
+            {
+                foreach (var lang in Versioned)
+                {
+                    var latestVersion = lang.Value.Keys
+                        .OrderByDescending(ParseVersionKey)
+                        .FirstOrDefault();
+                    if (lang.Value.TryGetValue(latestVersion, out var map) && map.TryGetValue(fieldName, out var value))
+                        return value;
+                }
+            }
+
+            return defaultValue;
+        }
+
+        // ---- prune empty nodes so they serialize as null/omitted ----
+        public FieldContainer Prune()
+        {
+            if (Shared is { Count: 0 }) Shared = null;
+
+            if (Unversioned is not null)
+            {
+                foreach (var k in new List<string>(Unversioned.Keys))
+                    if (Unversioned[k].Count == 0) Unversioned.Remove(k);
+                if (Unversioned.Count == 0) Unversioned = null;
+            }
+
+            if (Versioned is not null)
+            {
+                foreach (var lang in new List<string>(Versioned.Keys))
+                {
+                    var versions = Versioned[lang];
+                    foreach (var v in new List<string>(versions.Keys))
+                        if (versions[v].Count == 0) versions.Remove(v);
+
+                    if (versions.Count == 0) Versioned.Remove(lang);
+                }
+                if (Versioned.Count == 0) Versioned = null;
+            }
+
+            return this;
+        }
+
+        public FieldContainer Latest()
+        {
+            if (Versioned is null)
+                return this;
+
+            foreach (var lang in Versioned.Keys.ToList())
+            {
+                var versions = Versioned[lang];
+                if (versions is null || versions.Count == 0)
+                {
+                    Versioned.Remove(lang);
+                    continue;
+                }
+
+                var numericVersions = versions
+                    .Select(v => new { Key = v.Key, Number = ParseVersionKey(v.Key) })
+                    .Where(v => v.Number > int.MinValue)
+                    .ToList();
+
+                if (numericVersions.Count == 0)
+                    continue;
+
+                var latest = numericVersions.OrderByDescending(v => v.Number).First();
+                var latestMap = versions.TryGetValue(latest.Key, out var map) ? map : null;
+                if (latestMap is null || latestMap.Count == 0)
+                {
+                    Versioned.Remove(lang);
+                    continue;
+                }
+
+                Versioned[lang] = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [latest.Key] = latestMap
+                };
+            }
+
+            Prune();
+            return this;
+        }
+
+        public FieldContainer NormalizeToFirst()
+        {
+            return NormalizeToVersionKey(FirstVersionKey);
+        }
+
+        public FieldContainer NormalizeToLatest()
+        {
+            return NormalizeToVersionKey(LatestVersionKey);
+        }
+
+        public FieldContainer NormalizeToPublished()
+        {
+            return NormalizeToVersionKey(PublishedVersionKey);
+        }
+
+        public FieldContainer NormalizeToVersion(int version, bool exactMatchOnly = false, bool keepPaddedVersions = false)
+        {
+            var targetVersion = version > 0
+                ? version.ToString(CultureInfo.InvariantCulture)
+                : "1";
+
+            return NormalizeToVersionKey(targetVersion, emitNumericMetadata: true, exactMatchOnly: exactMatchOnly, keepPaddedVersions: keepPaddedVersions);
+        }
+
+        private FieldContainer NormalizeToVersionKey(string targetVersion, bool emitNumericMetadata = false, bool exactMatchOnly = false, bool keepPaddedVersions = false)
+        {
+            if (Versioned is null)
+                return this;
+
+            foreach (var lang in Versioned.Keys.ToList())
+            {
+                var versions = Versioned[lang];
+                if (versions is null || versions.Count == 0)
+                {
+                    Versioned.Remove(lang);
+                    continue;
+                }
+
+                if (versions.Count != 1)
+                    throw new InvalidOperationException("NormalizeToFirst(), NormalizeToLatest(), NormalizeToPublished(), and NormalizeToVersion(int, bool, bool) require each language to contain exactly one version. Call Latest(), First(), or Published() first.");
+
+                var retained = versions.First();
+                var retainedFields = retained.Value is null
+                    ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string>(retained.Value, StringComparer.OrdinalIgnoreCase);
+
+                if (emitNumericMetadata)
+                {
+                    retainedFields["__TargetExactMatchOnly"] = exactMatchOnly ? "true" : "false";
+                    retainedFields["__KeepPaddedVersions"] = keepPaddedVersions ? "true" : "false";
+                }
+
+                if (!string.Equals(retained.Key, targetVersion, StringComparison.OrdinalIgnoreCase))
+                {
+                    retainedFields["__SrcLang"] = lang;
+                    retainedFields["__SrcVer"] = retained.Key;
+                }
+
+                Versioned[lang] = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [targetVersion] = retainedFields
+                };
+            }
+
+            Prune();
+            return this;
+        }
+
+        internal FieldContainer ClearFields()
+        {
+            Shared?.Clear();
+            foreach (var lang in Unversioned.Values)
+                lang?.Clear();
+            foreach (var lang in Versioned.Values)
+                foreach (var ver in lang.Values)
+                    ver?.Clear();
+
+            return this;
+        }
+
+        private static int ParseVersionKey(string version)
+        {
+            if (string.Equals(version, FirstVersionKey, StringComparison.OrdinalIgnoreCase))
+                return 1;
+
+            if (string.Equals(version, PublishedVersionKey, StringComparison.OrdinalIgnoreCase))
+                return int.MaxValue - 1;
+
+            if (string.Equals(version, LatestVersionKey, StringComparison.OrdinalIgnoreCase))
+                return int.MaxValue;
+
+            return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                ? parsed
+                : int.MinValue;
+        }
+    }
+}

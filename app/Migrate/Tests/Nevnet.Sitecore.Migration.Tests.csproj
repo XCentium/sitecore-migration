@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Abstractions\Nevnet.Sitecore.Migration.Abstractions.csproj" />
+    <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
   </ItemGroup>
 
   <ItemGroup>

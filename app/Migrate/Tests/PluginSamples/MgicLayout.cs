@@ -1,6 +1,6 @@
-using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Plugins;
-using Nevnet.Sitecore.Migration.Source;
+using Nevnet.Sitecore.Migration.Sdk.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
+using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
@@ -46,17 +46,17 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/layout/Renderings/MGIC")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             .Path("/sitecore/layout/Placeholder Settings/Project/MGIC")
             .DescendantsOnly()
-            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/layout/Placeholder Settings/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+            .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/layout/Placeholder Settings/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             .Path("/sitecore/layout/Renderings/Project/MGIC")
             .DescendantsOnly()
-            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Equals(c.RootItem) ? "/sitecore/layout/Renderings/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+            .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/layout/Renderings/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             .AsParallel(8);
         }

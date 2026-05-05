@@ -2,9 +2,9 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35931.197
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration", "Migrate\Core\Nevnet.Sitecore.Migration.csproj", "{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration", "Migrate\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj", "{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Abstractions", "Migrate\Abstractions\Nevnet.Sitecore.Migration.Abstractions.csproj", "{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Sdk", "Migrate\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj", "{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Yaml", "Migrate\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj", "{5CE3488F-E971-4927-B73C-42AAA8434263}"
 EndProject

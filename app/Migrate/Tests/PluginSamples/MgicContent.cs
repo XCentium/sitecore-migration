@@ -1,6 +1,6 @@
-using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Plugins;
-using Nevnet.Sitecore.Migration.Source;
+using Nevnet.Sitecore.Migration.Sdk.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
+using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
@@ -15,8 +15,8 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
 
                 .Path("/sitecore/content/MGIC/MGIC/Home")
                 .RootAndDescendants()
-                .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic" : c.Item.ParentId.ToIDString()))
-                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+                .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic" : c.SourceItem.ParentId.ToIDString()))
+                .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             ;
         }

@@ -29,15 +29,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Abstractions\Nevnet.Sitecore.Migration.Abstractions.csproj" />
+    <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="Source\SourceItem.cs" />
     <Compile Include="Source\SourceIndexState.cs" />
-    <Compile Include="Source\YamlSourceRepositoryProvider.cs" />
+    <Compile Include="Source\YamlItemRepositoryProvider.cs" />
     <Compile Include="Source\YamlSourceParser.cs" />
-    <Compile Include="Source\YamlSourceRepository.cs" />
+    <Compile Include="Source\YamlItemRepository.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 </Project>

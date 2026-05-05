@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Nevnet.Sitecore.Migration.Source;
+using Nevnet.Sitecore.Migration.Sdk.Source;
 using Nevnet.Sitecore.Migration.Tasks;
 using Nevnet.Sitecore.Migration.Yaml;
 using System;
@@ -22,7 +22,7 @@ namespace Nevnet.Sitecore.Migration.Cli
             services.AddSingleton(FieldNormalizationSettingsLoader.Load());
             services.AddTransient<GenerateInstructionsTask>();
             services.AddTransient<BuildIndexTask>();
-            services.AddSourceProvider<YamlSourceRepositoryProvider>();
+            services.AddItemProvider<YamlItemRepositoryProvider>();
             services.AddSingleton(CreateRootCommand);
 
             using var provider = services.BuildServiceProvider();
@@ -62,6 +62,14 @@ namespace Nevnet.Sitecore.Migration.Cli
             {
                 Description = "Optional protobuf index cache to hydrate from."
             };
+            var targetOption = new Option<string>("--target")
+            {
+                Description = "Optional target YAML corpus root."
+            };
+            var targetIndexOption = new Option<string>("--target-index")
+            {
+                Description = "Optional target protobuf index cache to hydrate from."
+            };
             var pluginAssemblyOption = new Option<string>("--plugin-assembly")
             {
                 Description = "Optional migration assembly to load for custom generator logic. If omitted, the CLI scans adjacent DLLs and a plugins folder."
@@ -75,7 +83,11 @@ namespace Nevnet.Sitecore.Migration.Cli
             entryPointOption.Aliases.Add("-e");
             var providerOption = new Option<string>("--provider")
             {
-                Description = "Source provider to use."
+                Description = "Item provider to use."
+            };
+            var targetProviderOption = new Option<string>("--target-provider")
+            {
+                Description = "Optional target item provider to use. Defaults to --provider."
             };
 
             sourceOption.Aliases.Add("-s");
@@ -86,25 +98,41 @@ namespace Nevnet.Sitecore.Migration.Cli
             command.Add(sourceOption);
             command.Add(outputOption);
             command.Add(indexOption);
+            command.Add(targetOption);
+            command.Add(targetIndexOption);
             command.Add(pluginAssemblyOption);
             command.Add(entryPointOption);
             command.Add(providerOption);
+            command.Add(targetProviderOption);
 
             command.SetAction(async parseResult =>
             {
                 var source = parseResult.GetValue(sourceOption);
                 var output = parseResult.GetValue(outputOption);
                 var index = parseResult.GetValue(indexOption);
+                var target = parseResult.GetValue(targetOption);
+                var targetIndex = parseResult.GetValue(targetIndexOption);
                 var pluginAssemblyPath = parseResult.GetValue(pluginAssemblyOption);
                 var entryPoint = parseResult.GetValue(entryPointOption);
                 var providerName = parseResult.GetValue(providerOption);
+                var targetProviderName = parseResult.GetValue(targetProviderOption);
 
                 var task = services.GetRequiredService<GenerateInstructionsTask>();
                 var logger = services.GetRequiredService<ILogger<Program>>();
                 logger.LogInformation("Loading source repository from {Source}.", source);
-                var repository = await CreateSourceRepositoryAsync(services, providerName, source, index);
+                var repository = await CreateItemRepositoryAsync(services, providerName, source, index);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
-                await task.RunAsync(repository, output, pluginAssemblyPath, entryPoint);
+
+                IItemRepository targetRepository = null;
+                if (!string.IsNullOrWhiteSpace(target) || !string.IsNullOrWhiteSpace(targetIndex))
+                {
+                    var resolvedTargetProvider = string.IsNullOrWhiteSpace(targetProviderName) ? providerName : targetProviderName;
+                    logger.LogInformation("Loading target repository from {Target}.", string.IsNullOrWhiteSpace(targetIndex) ? target : targetIndex);
+                    targetRepository = await CreateItemRepositoryAsync(services, resolvedTargetProvider, target, targetIndex);
+                    logger.LogInformation("Loaded {ItemCount} target items from provider {Provider}.", targetRepository.ItemCount, string.IsNullOrWhiteSpace(resolvedTargetProvider) ? "yaml" : resolvedTargetProvider);
+                }
+
+                await task.RunAsync(repository, output, pluginAssemblyPath, entryPoint, targetRepository);
             });
 
             return command;
@@ -127,7 +155,11 @@ namespace Nevnet.Sitecore.Migration.Cli
             };
             var providerOption = new Option<string>("--provider")
             {
-                Description = "Source provider to use."
+                Description = "Item provider to use."
+            };
+            var targetProviderOption = new Option<string>("--target-provider")
+            {
+                Description = "Optional target item provider to use. Defaults to --provider."
             };
 
             sourceOption.Aliases.Add("-s");
@@ -147,7 +179,7 @@ namespace Nevnet.Sitecore.Migration.Cli
                 var task = services.GetRequiredService<BuildIndexTask>();
                 var logger = services.GetRequiredService<ILogger<Program>>();
                 logger.LogInformation("Loading source repository from {Source} to build index.", source);
-                var repository = await CreateIndexableSourceRepositoryAsync(services, providerName, source);
+                var repository = await CreateIndexableItemRepositoryAsync(services, providerName, source);
                 logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
                 await task.RunAsync(repository, outputFile);
             });
@@ -155,16 +187,16 @@ namespace Nevnet.Sitecore.Migration.Cli
             return command;
         }
 
-        private static async Task<ISourceRepository> CreateSourceRepositoryAsync(IServiceProvider services, string providerName, string sourcePath, string indexPath)
+        private static async Task<IItemRepository> CreateItemRepositoryAsync(IServiceProvider services, string providerName, string sourcePath, string indexPath)
         {
             var resolvedProvider = string.IsNullOrWhiteSpace(providerName)
                 ? "yaml"
                 : providerName.Trim();
 
-            var provider = services.GetRequiredService<IEnumerable<ISourceRepositoryProvider>>()
+            var provider = services.GetRequiredService<IEnumerable<IItemRepositoryProvider>>()
                 .FirstOrDefault(item => item != null && item.Name.Equals(resolvedProvider, StringComparison.OrdinalIgnoreCase));
             if (provider == null)
-                throw new NotSupportedException($"Unsupported source provider: {resolvedProvider}");
+                throw new NotSupportedException($"Unsupported item provider: {resolvedProvider}");
 
             var normalizationSettings = services.GetRequiredService<FieldNormalizationSettings>();
             return string.IsNullOrWhiteSpace(indexPath)
@@ -172,16 +204,16 @@ namespace Nevnet.Sitecore.Migration.Cli
                 : await provider.CreateFromIndexAsync(indexPath, normalizationSettings).ConfigureAwait(false);
         }
 
-        private static async Task<IIndexableSourceRepository> CreateIndexableSourceRepositoryAsync(IServiceProvider services, string providerName, string sourcePath)
+        private static async Task<IIndexableItemRepository> CreateIndexableItemRepositoryAsync(IServiceProvider services, string providerName, string sourcePath)
         {
             var resolvedProvider = string.IsNullOrWhiteSpace(providerName)
                 ? "yaml"
                 : providerName.Trim();
 
-            var provider = services.GetRequiredService<IEnumerable<ISourceRepositoryProvider>>()
+            var provider = services.GetRequiredService<IEnumerable<IItemRepositoryProvider>>()
                 .FirstOrDefault(item => item != null && item.Name.Equals(resolvedProvider, StringComparison.OrdinalIgnoreCase));
             if (provider == null)
-                throw new NotSupportedException($"Unsupported source provider: {resolvedProvider}");
+                throw new NotSupportedException($"Unsupported item provider: {resolvedProvider}");
 
             return await provider.CreateIndexableAsync(sourcePath).ConfigureAwait(false);
         }

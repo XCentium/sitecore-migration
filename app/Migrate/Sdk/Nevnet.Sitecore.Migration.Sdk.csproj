@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Nevnet.Sitecore.Migration.Sdk</RootNamespace>
+    <AssemblyName>Nevnet.Sitecore.Migration.Sdk</AssemblyName>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Deterministic>true</Deterministic>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.6" />
+    <PackageReference Include="System.Text.Json" Version="10.0.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Instructions\FieldContainer.cs" />
+    <Compile Include="Instructions\FieldContainerProjectionBuilder.cs" />
+    <Compile Include="Instructions\ItemInstruction.cs" />
+    <Compile Include="Instructions\FieldContainerBlobExtensions.cs" />
+    <Compile Include="Instructions\IInstruction.cs" />
+    <Compile Include="Instructions\IPathContext.cs" />
+    <Compile Include="Instructions\InstructionBuilderContracts.cs" />
+    <Compile Include="Plugins\MigrationEntryAttribute.cs" />
+    <Compile Include="Source\IIndexableItemRepository.cs" />
+    <Compile Include="Source\IItem.cs" />
+    <Compile Include="Source\IItemRepository.cs" />
+    <Compile Include="Source\IItemRepositoryProvider.cs" />
+    <Compile Include="Source\ResolvedItem.cs" />
+    <Compile Include="Source\ScopeKind.cs" />
+    <Compile Include="Source\FieldNormalizationSettings.cs" />
+    <Compile Include="Source\ItemData.cs" />
+    <Compile Include="Source\ItemExtensions.cs" />
+    <Compile Include="Properties\AssemblyInfo.cs" />
+  </ItemGroup>
+</Project>

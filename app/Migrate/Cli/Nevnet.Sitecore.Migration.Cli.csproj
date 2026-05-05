@@ -28,8 +28,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Core\Nevnet.Sitecore.Migration.csproj" />
-    <ProjectReference Include="..\Abstractions\Nevnet.Sitecore.Migration.Abstractions.csproj" />
+    <ProjectReference Include="..\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj" />
+    <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
     <ProjectReference Include="..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
   </ItemGroup>
 

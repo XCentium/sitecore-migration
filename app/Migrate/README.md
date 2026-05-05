@@ -7,8 +7,8 @@ It currently ships as a single migration host:
 
 Current shipping state:
 - The CLI host builds for `net481` and `net8.0`.
-- Plugin authors reference `Nevnet.Sitecore.Migration` from the `Abstractions` project.
-- The runtime implementation lives in `Nevnet.Sitecore.Migration.Runtime` and is bundled into the CLI publish output.
+- Plugin authors reference `Nevnet.Sitecore.Migration.Sdk` from the `Sdk` project.
+- The runtime implementation lives in `Nevnet.Sitecore.Migration` and is bundled into the CLI publish output.
 
 The tool is command-line driven. There is no interactive menu.
 
@@ -110,4 +110,4 @@ Visual Studio publish profiles are checked in under `Cli\Properties\PublishProfi
 ## Deferred Work
 
 - Validate `net8.0` single-file publish and trimming only after plugin loading has stabilized.
-- Keep `Nevnet.Sitecore.Migration` as the only plugin-facing reference surface.
+- Keep `Nevnet.Sitecore.Migration.Sdk` as the only plugin-facing reference surface.

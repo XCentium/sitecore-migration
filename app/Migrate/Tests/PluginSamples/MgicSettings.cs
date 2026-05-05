@@ -1,6 +1,6 @@
-using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Plugins;
-using Nevnet.Sitecore.Migration.Source;
+using Nevnet.Sitecore.Migration.Sdk.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
+using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
@@ -21,7 +21,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/system/Workflows/Story Comment Workflow")
                 .RootAndDescendants()
                 .CreateItem()
-                .UpdateFields(c => c.Item.Fields.Latest().NormalizeToLatest())
+                .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
 
             //// Announcements
             //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()
@@ -1124,7 +1124,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
         //    }
         //}
 
-        //private static IEnumerable<IInstruction> CreateItem(SourceItem item, string itemId = null, string name = null, string parentId = null, string templateId = null)
+        //private static IEnumerable<IInstruction> CreateItem(IItem item, string itemId = null, string name = null, string parentId = null, string templateId = null)
         //{
         //    Guid parsedTemplateId;
         //    yield return new CreateItemInstruction()

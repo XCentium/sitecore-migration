@@ -1,6 +1,6 @@
-using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Plugins;
-using Nevnet.Sitecore.Migration.Source;
+using Nevnet.Sitecore.Migration.Sdk.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
+using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 using System.Collections.Generic;
 
@@ -35,23 +35,23 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/media library/TMC logo")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToFirst())
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToFirst())
 
             .Path("/sitecore/media library/Project/MGIC/LOHub")
             .Path("/sitecore/media library/Project/MGIC/shared")
             .RootAndDescendants()
-            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Id == c.RootId ? "/sitecore/media library/Project/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToFirst())
+            .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Id == c.RootId ? "/sitecore/media library/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToFirst())
 
             .Path("/sitecore/media library/Project/MGIC/MGIC")
             .DescendantsOnly()
-            .CreateItem(c => c.Item.ToCreateItemInstruction(parentId: c.Item.Parent.Id == c.RootId ? "/sitecore/media library/Project/mgic/mgic" : c.Item.ParentId.ToIDString()))
-            .UpdateFields(c => c.Item.Fields.Latest().NormalizeToFirst())
+            .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Id == c.RootId ? "/sitecore/media library/Project/mgic/mgic" : c.SourceItem.ParentId.ToIDString()))
+            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToFirst())
             .AsParallel(8)
             ;
         }
 
-        private static IEnumerable<IInstruction> CreateItem(ISourceItem item, string itemId = null, string name = null, string parentId = null, string templateId = null)
+        private static IEnumerable<IInstruction> CreateItem(IItem item, string itemId = null, string name = null, string parentId = null, string templateId = null)
         {
             Guid parsedTemplateId;
             yield return new CreateItemInstruction()
