@@ -803,40 +803,12 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 return AddRule(ctx => Task.FromResult(action(ctx) ?? Enumerable.Empty<IInstruction>()));
             }
 
-            public IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action)
-            {
-                if (action == null)
-                    throw new ArgumentNullException(nameof(action));
-
-                return AddRule(async ctx =>
-                {
-                    var result = await action(ctx).ConfigureAwait(false);
-                    return result ?? Enumerable.Empty<IInstruction>();
-                });
-            }
-
-            public IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action)
-            {
-                if (action == null)
-                    throw new ArgumentNullException(nameof(action));
-
-                return AddStreamingRule(ctx => action(ctx));
-            }
-
             public IThenStage Then(Func<IPathContext, IInstruction> action)
             {
                 if (action == null)
                     throw new ArgumentNullException(nameof(action));
 
                 return AddRule(ctx => Task.FromResult(ToEnumerable(action(ctx))));
-            }
-
-            public IThenStage Then(Func<IPathContext, Task<IInstruction>> action)
-            {
-                if (action == null)
-                    throw new ArgumentNullException(nameof(action));
-
-                return AddRule(async ctx => ToEnumerable(await action(ctx).ConfigureAwait(false)));
             }
 
             public IThenStage AsParallel(int maxDegreeOfParallelism = 0)
@@ -871,10 +843,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IAfterScope.ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset) => ResetVersions(reset);
             IThenStage IAfterScope.ResetVersions(Func<IPathContext, string> itemId) => ResetVersions(itemId);
             IThenStage IAfterScope.Then(Func<IPathContext, IEnumerable<IInstruction>> action) => Then(action);
-            IThenStage IAfterScope.Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
-            IThenStage IAfterScope.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IAfterScope.Then(Func<IPathContext, IInstruction> action) => Then(action);
-            IThenStage IAfterScope.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
             IThenStage IAfterScope.AsParallel(int maxDegreeOfParallelism) => AsParallel(maxDegreeOfParallelism);
 
             IWhenStage IWhenStage.DisableFieldCache() => this;
@@ -901,10 +870,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IWhenStage.ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset) => ResetVersions(reset);
             IThenStage IWhenStage.ResetVersions(Func<IPathContext, string> itemId) => ResetVersions(itemId);
             IThenStage IWhenStage.Then(Func<IPathContext, IEnumerable<IInstruction>> action) => Then(action);
-            IThenStage IWhenStage.Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
-            IThenStage IWhenStage.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IWhenStage.Then(Func<IPathContext, IInstruction> action) => Then(action);
-            IThenStage IWhenStage.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
             IThenStage IWhenStage.AsParallel(int maxDegreeOfParallelism) => AsParallel(maxDegreeOfParallelism);
 
             IThenStage IThenStage.DisableFieldCache() => this;
@@ -931,10 +897,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             IThenStage IThenStage.ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset) => ResetVersions(reset);
             IThenStage IThenStage.ResetVersions(Func<IPathContext, string> itemId) => ResetVersions(itemId);
             IThenStage IThenStage.Then(Func<IPathContext, IEnumerable<IInstruction>> action) => Then(action);
-            IThenStage IThenStage.Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action) => Then(action);
-            IThenStage IThenStage.Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action) => Then(action);
             IThenStage IThenStage.Then(Func<IPathContext, IInstruction> action) => Then(action);
-            IThenStage IThenStage.Then(Func<IPathContext, Task<IInstruction>> action) => Then(action);
             IThenStage IThenStage.AsParallel(int maxDegreeOfParallelism) => AsParallel(maxDegreeOfParallelism);
             IWhenStage IThenStage.When(Func<IPathContext, bool> predicate) => When(predicate);
             IWhenStage IThenStage.When(Func<IPathContext, FieldContainer, bool> predicate) => When(predicate);

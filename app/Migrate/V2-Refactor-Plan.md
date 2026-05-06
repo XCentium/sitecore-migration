@@ -46,6 +46,9 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Converted the active source contract to async all the way so future remote providers can share the same shape; the YAML provider now uses async file-stream reads and writes on `netstandard2.0`.
 - Multi-targeted the CLI and sample plugin projects for `net481;net8.0`.
 - Replaced the YAML-specific source factory with a provider-neutral `IItemRepositoryProvider` seam so the CLI can stay provider-agnostic.
+- Added source-driven target corpus support by item ID, including lazy `TargetItem` resolution, separate source/target field caches, and optional `--target`, `--target-index`, and `--target-provider` inputs.
+- Removed async action delegates from the public fluent builder surface. The runtime and repository internals can remain async, and any future async escape hatch should be limited to `UpdateFields()` and `Then()`.
+- Accepted the current synchronous fluent action overload shape: context-based instruction factories, enumerable factories, and property-level helper delegates where useful.
 
 ### Partial
 - YAML parsing covers the current source-set shape, including shared fields, language-level unversioned fields, and versioned fields.
@@ -78,37 +81,13 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 ## Candidate Next Features
 
 - Add host-agnostic presentation helpers for `__Renderings` and `__Final Renderings`. Treat layout XML as a typed field value: parse with `XDocument`, expose rendering occurrences for filtering/moving/updating, and serialize back to Sitecore layout XML without adding `Sitecore.Kernel` to the source-driven runtime.
-- Add optional target corpus support. Keep `--source` as the primary corpus and add optional target repository/index inputs so rules can compare source and target items, handle deltas, skip unchanged data, and preserve target-only values.
-- Keep V1 target corpus behavior source-driven. Existing `Path(...)` selection should enumerate source items only; do not add target-driven path selection until there is a concrete target-only workflow such as delete/report target extras.
-- Start target correlation by item ID. When a target corpus is configured and indexed, the rule context should expose a lazily resolved `TargetItem` matching the current source item ID; missing target corpus or missing target item should be represented as null rather than failing ordinary rules.
-- Clarify context naming by exposing `SourceItem` as the current source-selected item, with no `Item` compatibility alias. Add nullable/lazy `TargetItem`, and consider `HasTargetItem` for simple predicates.
-- Add target field access only as a lazy facade when needed by comparison rules. `TargetFields` should follow the same synchronous authoring model as `Fields`, with runtime IO deferred until a rule reads or projects target values.
+- Keep V1 target corpus behavior source-driven. Existing `Path(...)` selection enumerates source items only; do not add target-driven path selection until there is a concrete target-only workflow such as delete/report target extras.
+- Use `c.TargetItem.Fields` for target field access. Do not add a separate `TargetFields` API unless a future use case proves that `TargetItem.Fields` is insufficient.
 - Support additional hosts such as LINQPad or another lightweight runtime. Keep the command-line host available, but preserve the split between reusable builder/runtime APIs and host-specific loading/execution concerns.
-- Remove async from primary builder-facing use cases. `FieldContainer` should remain synchronous and should not expose async methods; fluent rules should allow synchronous authoring while the runtime defers source/target repository reads, blob resolution, and other async work until execution.
 - Add synchronous field access on source items for `UpdateFields`, such as `UpdateFields(i => { i.SourceItem.Fields.ForVersion("en", 1)["Title"] = "Title"; return i.SourceItem.Fields; })`. Item fields should be usable for direct edits and for the existing projection/normalization builder style.
 - Make item field access lazy where possible. Write-only field updates should emit sparse field instructions without loading the source item fields; reads, projections, normalization, field copies, blob resolution, and source/target comparisons may materialize fields internally during execution.
-- Keep async delegates as an internal/runtime concern or advanced escape hatch only. Common migration rules should not require plugin authors to call `GetFieldsAsync()`, pass a separate loaded `f` parameter, or mark delegates async just to edit, project, normalize, or return fields.
-- Standardize fluent action overloads around synchronous context delegates. Each built-in action should support a concrete instruction factory, an enumerable instruction factory, and a property-level context delegate helper where useful:
-  - `CreateItem(Func<IPathContext, CreateItemInstruction> create)`
-  - `CreateItem(Func<IPathContext, IEnumerable<CreateItemInstruction>> create)`
-  - `CreateItem(Func<IPathContext, string> itemId = null, Func<IPathContext, string> name = null, Func<IPathContext, string> parentId = null, Func<IPathContext, Guid> templateId = null)`
-  - `UpdateFields(Func<IPathContext, UpdateFieldsInstruction> update)`
-  - `UpdateFields(Func<IPathContext, IEnumerable<UpdateFieldsInstruction>> update)`
-  - `UpdateFields(Func<IPathContext, FieldContainer> fields, Func<IPathContext, string> itemId = null)`
-  - `RenameItem(Func<IPathContext, RenameItemInstruction> rename)`
-  - `RenameItem(Func<IPathContext, IEnumerable<RenameItemInstruction>> rename)`
-  - `RenameItem(Func<IPathContext, string> name, Func<IPathContext, string> itemId = null)`
-  - `MoveItem(Func<IPathContext, MoveItemInstruction> move)`
-  - `MoveItem(Func<IPathContext, IEnumerable<MoveItemInstruction>> move)`
-  - `MoveItem(Func<IPathContext, string> parentId, Func<IPathContext, string> itemId = null)`
-  - `ChangeTemplate(Func<IPathContext, ChangeTemplateInstruction> change)`
-  - `ChangeTemplate(Func<IPathContext, IEnumerable<ChangeTemplateInstruction>> change)`
-  - `ChangeTemplate(Func<IPathContext, Guid> templateId, Func<IPathContext, string> itemId = null)`
-  - `ResetVersions(Func<IPathContext, ResetVersionsInstruction> reset)`
-  - `ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset)`
-  - `ResetVersions(Func<IPathContext, string> itemId = null)`
-  - `Then(Func<IPathContext, IInstruction> action)`
-  - `Then(Func<IPathContext, IEnumerable<IInstruction>> action)`
+- If an async escape hatch is needed later, add it only to `UpdateFields()` and `Then()`. Do not add async variants to the rest of the fluent surface unless a concrete use case forces it.
+- Keep the current synchronous action overload surface unless tests expose an inconsistency. Future changes should preserve context-based instruction factories, enumerable factories, and property-level helper delegates where useful.
 
 ## Test Cases
 - Index a YAML source set and resolve items by ID and path.
@@ -117,7 +96,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Run a small fluent slice against the YAML repository and verify the emitted instruction shape.
 - Run the command-line host with valid commands, invalid commands, and help flags.
 - Verify write-only `UpdateFields(i => i.SourceItem.Fields...)` rules do not load source fields unnecessarily once lazy field facades are implemented.
-- Verify `Item.Fields` supports both direct mutation and projection/normalization syntax without async plugin delegates.
+- Verify `SourceItem.Fields` and `TargetItem.Fields` support both direct mutation and projection/normalization syntax without async plugin delegates.
 - Verify target corpus runs expose `SourceItem` and same-ID `TargetItem`, and non-target runs leave `TargetItem` null without changing existing source-only behavior.
 - Verify `Path(...)` remains source-driven when a target corpus is configured.
 - Verify missing same-ID target items can be used in predicates without exceptions.

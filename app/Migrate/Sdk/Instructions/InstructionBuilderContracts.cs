@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Instructions
@@ -91,10 +90,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         IThenStage ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset);
         IThenStage ResetVersions(Func<IPathContext, string> itemId = null);
         IThenStage Then(Func<IPathContext, IEnumerable<IInstruction>> action);
-        IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action);
-        IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
-        IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
         IThenStage AsParallel(int maxDegreeOfParallelism = 0);
         IRootStage Path(string path);
         IRootStage Path(params string[] paths);
@@ -127,10 +123,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         IThenStage ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset);
         IThenStage ResetVersions(Func<IPathContext, string> itemId = null);
         IThenStage Then(Func<IPathContext, IEnumerable<IInstruction>> action);
-        IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action);
-        IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
-        IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
         IThenStage AsParallel(int maxDegreeOfParallelism = 0);
     }
 
@@ -160,10 +153,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         IThenStage ResetVersions(Func<IPathContext, IEnumerable<ResetVersionsInstruction>> reset);
         IThenStage ResetVersions(Func<IPathContext, string> itemId = null);
         IThenStage Then(Func<IPathContext, IEnumerable<IInstruction>> action);
-        IThenStage Then(Func<IPathContext, Task<IEnumerable<IInstruction>>> action);
-        IThenStage Then(Func<IPathContext, IAsyncEnumerable<IInstruction>> action);
         IThenStage Then(Func<IPathContext, IInstruction> action);
-        IThenStage Then(Func<IPathContext, Task<IInstruction>> action);
         IThenStage AsParallel(int maxDegreeOfParallelism = 0);
         IWhenStage When(Func<IPathContext, bool> predicate);
         IWhenStage When(Func<IPathContext, FieldContainer, bool> predicate);
