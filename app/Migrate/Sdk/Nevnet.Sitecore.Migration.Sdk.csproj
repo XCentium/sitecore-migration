@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Extensions.cs" />
     <Compile Include="Instructions\FieldContainer.cs" />
     <Compile Include="Instructions\FieldContainerProjectionBuilder.cs" />
     <Compile Include="Instructions\ItemInstruction.cs" />

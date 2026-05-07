@@ -1,7 +1,8 @@
+using Nevnet.Sitecore.Migration.Sdk;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Plugins;
-using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
+using System.Linq;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
 {
@@ -15,16 +16,14 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
 
                 .Path("/sitecore/content/MGIC/MGIC/Home")
                 .RootAndDescendants()
-                .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic" : c.SourceItem.ParentId.ToIDString()))
-                .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
+                .When(c => !MgicCommon.DoNotMigrateList.IsExcluded(c.SourceItem))
+                .CreateItem(c => new CreateItemInstruction() {
+                    Parent = c.SourceItem.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic" : c.SourceItem.ParentId.ToIDString()
+                })
+                .UpdateFields((c, f) => f.Project().Latest().NormalizeToFirst().Build())
 
             ;
         }
 
-        private static string ToIDString(this Guid guid)
-        {
-            return guid.ToString("B").ToUpperInvariant();
-        }
     }
 }
-

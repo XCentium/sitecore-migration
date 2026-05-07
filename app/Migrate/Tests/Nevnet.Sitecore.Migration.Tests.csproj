@@ -32,6 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="PluginSamples\MgicCommon.cs" />
     <Compile Include="RuntimeTests\InstructionGeneratorChangeTemplateTests.cs" />
     <Compile Include="RuntimeTests\InstructionGeneratorCreateItemTests.cs" />
     <Compile Include="RuntimeTests\InstructionGeneratorDeleteAndResetTests.cs" />
