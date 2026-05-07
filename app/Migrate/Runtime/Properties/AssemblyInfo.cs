@@ -22,8 +22,7 @@ using System.Runtime.InteropServices;
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("3875acc6-6c85-48ba-b4de-8c35dbaee458")]
 
-[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Yaml")]
-[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Sdk")]
+[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Tests")]
 
 // Version information for an assembly consists of the following four values:
 //
