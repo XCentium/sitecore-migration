@@ -35,6 +35,9 @@
   <ItemGroup>
     <Compile Include="Plugins\MigrationPluginInvoker.cs" />
     <Compile Include="Instructions\InstructionGenerator.cs" />
+    <Compile Include="Instructions\ItemScopeEnumerator.cs" />
+    <Compile Include="Instructions\PathContext.cs" />
+    <Compile Include="Instructions\RootBuilder.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Tasks\Instructions\GenerateInstructionsTask.cs" />
     <Compile Include="Tasks\Source\BuildIndexTask.cs" />
