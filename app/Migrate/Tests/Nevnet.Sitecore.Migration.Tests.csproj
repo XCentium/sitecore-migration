@@ -32,7 +32,23 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="RuntimeTests\InstructionGeneratorTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorChangeTemplateTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorCreateItemTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorDeleteAndResetTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorFluentChainTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorBlobTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorMoveItemTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorPathTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorRenameItemTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorScopeTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorTargetTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorTestData.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorUpdateFieldsTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorThenTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorValidationTests.cs" />
+    <Compile Include="RuntimeTests\InstructionGeneratorWhenTests.cs" />
+    <Compile Include="RuntimeTests\ItemFieldSnapshotTests.cs" />
+    <Compile Include="RuntimeTests\TestHelpers.cs" />
     <Compile Include="YamlCorpusTests\YamlCorpusTests.cs" />
     <Compile Include="PluginSamples\MgicLayout.cs" />
     <Compile Include="PluginSamples\MgicMediaLibrary.cs" />

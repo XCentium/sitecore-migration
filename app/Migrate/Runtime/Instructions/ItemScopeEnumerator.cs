@@ -37,8 +37,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
         {
             var stack = new Stack<IItem>();
             var children = await ResolveChildrenAsync(root.Id, context).ConfigureAwait(false);
-            foreach (var child in children)
-                stack.Push(child);
+            for (var i = children.Count - 1; i >= 0; i--)
+                stack.Push(children[i]);
 
             while (stack.Count > 0)
             {
@@ -46,8 +46,8 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 yield return item;
 
                 var grandChildren = await ResolveChildrenAsync(item.Id, context).ConfigureAwait(false);
-                foreach (var child in grandChildren)
-                    stack.Push(child);
+                for (var i = grandChildren.Count - 1; i >= 0; i--)
+                    stack.Push(grandChildren[i]);
             }
         }
 

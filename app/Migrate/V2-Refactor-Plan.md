@@ -49,6 +49,8 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Added source-driven target corpus support by item ID, with target metadata exposed as `c.TargetItem` through sync index lookup.
 - Split repository-backed fields from mutable update payloads: `IItemFields` / `ItemFieldSnapshot` are read-only field snapshots, and `FieldContainer` remains the mutable instruction payload.
 - Added sync and async fluent delegate overloads that can request preloaded source fields and target fields by parameter shape.
+- Kept blob sentinels in the runtime instruction payload so `[[Blob]]` survives update generation and is resolved against the source corpus later.
+- Split the large test surface into focused runtime, projection, YAML corpus, and failure-path test files.
 
 ### Partial
 - YAML parsing covers the current source-set shape, including shared fields, language-level unversioned fields, and versioned fields.
@@ -100,6 +102,8 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Verify sparse `UpdateFields(c => new FieldContainer()...)` rules do not load source or target fields.
 - Verify `IItemFields` snapshots are read-only and `Project().Build()` returns a detached mutable `FieldContainer`.
 - Verify `c.TargetItem` returns same-ID target metadata when available, returns null when no target corpus or target item exists, and target-field-aware overloads pass null target fields when no target item exists.
+- Verify blob sentinels survive instruction generation and resolve to media URLs only when the runtime has source item context.
+- Verify YAML repository failure paths such as missing source roots, missing indexes, malformed field definitions, and unversioned blob fields.
 - Verify `Path(...)` remains source-driven when a target corpus is configured.
 - Verify missing same-ID target items can be used in predicates without exceptions.
 - Verify each built-in action supports context-based, source-field-aware, source-and-target-field-aware, and async delegate overloads without requiring plugin authors to use `.Then(...)` for ordinary dynamic values.
