@@ -17,9 +17,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
+    <ProjectReference Include="..\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj" />
+    <ProjectReference Include="..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="TestFixtures\*.yml" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.4.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="RuntimeTests\InstructionGeneratorTests.cs" />
+    <Compile Include="YamlCorpusTests\YamlCorpusTests.cs" />
     <Compile Include="PluginSamples\MgicLayout.cs" />
     <Compile Include="PluginSamples\MgicMediaLibrary.cs" />
     <Compile Include="PluginSamples\MgicSettings.cs" />
