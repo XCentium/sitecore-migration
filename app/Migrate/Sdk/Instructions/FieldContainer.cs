@@ -55,7 +55,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         }
 
         // ---- add/set helpers (allocate lazily) ----
-        internal FieldContainer SetShared(string field, string value)
+        public FieldContainer SetShared(string field, string value)
         {
             if (value == null)
                 return this;
@@ -64,7 +64,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer SetUnversioned(string lang, string field, string value)
+        public FieldContainer SetUnversioned(string lang, string field, string value)
         {
             Unversioned ??= new();
             var map = Unversioned.TryGetValue(lang, out var m)
@@ -73,7 +73,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer SetUnversioned(string field, string value)
+        public FieldContainer SetUnversioned(string field, string value)
         {
             if (Unversioned == null)
                 return this;
@@ -84,12 +84,12 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer SetVersioned(string lang, int version, string field, string value)
+        public FieldContainer SetVersioned(string lang, int version, string field, string value)
         {
             return SetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, value);
         }
 
-        internal FieldContainer SetVersioned(string lang, string version, string field, string value)
+        public FieldContainer SetVersioned(string lang, string version, string field, string value)
         {
             Versioned ??= new(StringComparer.OrdinalIgnoreCase);
             var versions = Versioned.TryGetValue(lang, out var vv)
@@ -100,7 +100,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer SetVersioned(string field, string value)
+        public FieldContainer SetVersioned(string field, string value)
         {
             if (Versioned == null)
                 return this;
@@ -112,14 +112,14 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer Compute(Action<FieldContainer> action)
+        public FieldContainer Compute(Action<FieldContainer> action)
         {
             action?.Invoke(this);
 
             return this;
         }
 
-        internal FieldContainer EnsureLanguage(string lang)
+        public FieldContainer EnsureLanguage(string lang)
         {
             Unversioned ??= new();
             var map = Unversioned.TryGetValue(lang, out var m)
@@ -127,12 +127,12 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer EnsureVersion(string lang, int version)
+        public FieldContainer EnsureVersion(string lang, int version)
         {
             return EnsureVersion(lang, version.ToString(CultureInfo.InvariantCulture));
         }
 
-        internal FieldContainer EnsureVersion(string lang, string version)
+        public FieldContainer EnsureVersion(string lang, string version)
         {
             Versioned ??= new(StringComparer.OrdinalIgnoreCase);
             var versions = Versioned.TryGetValue(lang, out var vv)
@@ -142,17 +142,17 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer EnsureFirstVersion(string lang)
+        public FieldContainer EnsureFirstVersion(string lang)
         {
             return EnsureVersion(lang, FirstVersionKey);
         }
 
-        internal FieldContainer SetFirstVersion(string lang, string field, string value)
+        public FieldContainer SetFirstVersion(string lang, string field, string value)
         {
             return SetVersioned(lang, FirstVersionKey, field, value);
         }
 
-        internal FieldContainer ResetRenderings()
+        public FieldContainer ResetRenderings()
         {
             SetShared("__Renderings", ResetValue);
 
@@ -277,7 +277,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        public FieldContainer Latest()
+        internal FieldContainer Latest()
         {
             if (Versioned is null)
                 return this;
@@ -317,22 +317,22 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        public FieldContainer NormalizeToFirst()
+        internal FieldContainer NormalizeToFirst()
         {
             return NormalizeToVersionKey(FirstVersionKey);
         }
 
-        public FieldContainer NormalizeToLatest()
+        internal FieldContainer NormalizeToLatest()
         {
             return NormalizeToVersionKey(LatestVersionKey);
         }
 
-        public FieldContainer NormalizeToPublished()
+        internal FieldContainer NormalizeToPublished()
         {
             return NormalizeToVersionKey(PublishedVersionKey);
         }
 
-        public FieldContainer NormalizeToVersion(int version, bool exactMatchOnly = false, bool keepPaddedVersions = false)
+        internal FieldContainer NormalizeToVersion(int version, bool exactMatchOnly = false, bool keepPaddedVersions = false)
         {
             var targetVersion = version > 0
                 ? version.ToString(CultureInfo.InvariantCulture)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Source
@@ -11,23 +13,25 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         private readonly IPathContext context;
         private readonly ItemData data;
         private readonly bool targetBacked;
+        private readonly Func<Guid, CancellationToken, Task<IItemFields>> fieldResolver;
 
-        private ResolvedItem(IItemRepository repository, IPathContext context, ItemData data, bool targetBacked)
+        private ResolvedItem(IItemRepository repository, IPathContext context, ItemData data, bool targetBacked, Func<Guid, CancellationToken, Task<IItemFields>> fieldResolver)
         {
             this.repository = repository ?? throw new ArgumentNullException(nameof(repository));
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.data = data ?? throw new ArgumentNullException(nameof(data));
             this.targetBacked = targetBacked;
+            this.fieldResolver = fieldResolver;
         }
 
-        public static ResolvedItem FromSourceData(IItemRepository repository, IPathContext context, ItemData data)
+        public static ResolvedItem FromSourceData(IItemRepository repository, IPathContext context, ItemData data, Func<Guid, CancellationToken, Task<IItemFields>> fieldResolver = null)
         {
-            return data == null ? null : new ResolvedItem(repository, context, data, targetBacked: false);
+            return data == null ? null : new ResolvedItem(repository, context, data, targetBacked: false, fieldResolver);
         }
 
-        public static ResolvedItem FromTargetData(IItemRepository repository, IPathContext context, ItemData data)
+        public static ResolvedItem FromTargetData(IItemRepository repository, IPathContext context, ItemData data, Func<Guid, CancellationToken, Task<IItemFields>> fieldResolver = null)
         {
-            return data == null ? null : new ResolvedItem(repository, context, data, targetBacked: true);
+            return data == null ? null : new ResolvedItem(repository, context, data, targetBacked: true, fieldResolver);
         }
 
         public IItemRepository Repository => repository;
@@ -40,7 +44,10 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         public string Path => data.Path;
         public string FilePath => data.FilePath;
         public string Database => repository.DatabaseName;
-        public FieldContainer Fields => ItemExtensions.GetFieldsAsync(this, fieldNames: null, renameFields: null).GetAwaiter().GetResult();
+        public Task<IItemFields> GetFieldsAsync(CancellationToken cancellationToken = default)
+        {
+            return GetFieldsCoreAsync(cancellationToken);
+        }
 
         public IItem Parent
         {
@@ -49,8 +56,8 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
                 if (ParentId == Guid.Empty)
                     return null;
 
-                var parent = repository.GetByIdAsync(ParentId, context).GetAwaiter().GetResult();
-                return targetBacked ? FromTargetData(repository, context, parent) : FromSourceData(repository, context, parent);
+                var parent = repository.GetById(ParentId);
+                return targetBacked ? FromTargetData(repository, context, parent, fieldResolver) : FromSourceData(repository, context, parent, fieldResolver);
             }
         }
 
@@ -58,9 +65,9 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         {
             get
             {
-                var children = repository.GetChildrenAsync(Id, context).GetAwaiter().GetResult();
+                var children = repository.GetChildren(Id);
                 return (children ?? Array.Empty<ItemData>())
-                    .Select(child => targetBacked ? FromTargetData(repository, context, child) : FromSourceData(repository, context, child))
+                    .Select(child => targetBacked ? FromTargetData(repository, context, child, fieldResolver) : FromSourceData(repository, context, child, fieldResolver))
                     .Where(child => child != null)
                     .Cast<IItem>()
                     .ToArray();
@@ -107,6 +114,14 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         public override string ToString()
         {
             return Path;
+        }
+
+        private async Task<IItemFields> GetFieldsCoreAsync(CancellationToken cancellationToken)
+        {
+            if (fieldResolver != null)
+                return await fieldResolver(Id, cancellationToken).ConfigureAwait(false);
+
+            return await repository.GetFieldsAsync(Id, context, cancellationToken).ConfigureAwait(false);
         }
     }
 }

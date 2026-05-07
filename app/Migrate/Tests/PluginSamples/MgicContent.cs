@@ -16,7 +16,7 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
                 .Path("/sitecore/content/MGIC/MGIC/Home")
                 .RootAndDescendants()
                 .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Equals(c.RootItem) ? "/sitecore/content/mgic/mgic" : c.SourceItem.ParentId.ToIDString()))
-                .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+                .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             ;
         }

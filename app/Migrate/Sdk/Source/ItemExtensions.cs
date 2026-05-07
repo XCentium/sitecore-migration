@@ -20,21 +20,13 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
             "__Icon", "__Help", "__Base template"
         };
 
-        internal static async Task<FieldContainer> GetFieldsAsync(this IItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default)
+        internal static async Task<IItemFields> GetFieldsAsync(this IItem item, string[] fieldNames = null, Dictionary<string, string> renameFields = null, CancellationToken cancellationToken = default)
         {
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
 
-            async Task<FieldContainer> LoadAsync()
-            {
-                var raw = await item.Repository.GetFieldsAsync(item.Id, item.Context, cancellationToken).ConfigureAwait(false);
-                return ProjectFields(raw, fieldNames, renameFields);
-            }
-
-            if (item is ResolvedItem resolved && resolved.TargetBacked)
-                return await item.Context.GetOrAddTargetFieldsAsync(item.Id, LoadAsync, cancellationToken).ConfigureAwait(false);
-
-            return await item.Context.GetOrAddSourceFieldsAsync(item.Id, LoadAsync, cancellationToken).ConfigureAwait(false);
+            var raw = await item.GetFieldsAsync(cancellationToken).ConfigureAwait(false);
+            return ItemFieldSnapshot.FromContainer(ProjectFields(raw?.ToFieldContainer(), fieldNames, renameFields));
         }
 
         private static FieldContainer ProjectFields(FieldContainer raw, string[] fieldNames, Dictionary<string, string> renameFields)
@@ -107,7 +99,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
             if (item == null)
                 throw new ArgumentNullException(nameof(item));
 
-            var fields = await GetFieldsAsync(item, fieldNames: null, renameFields: null, cancellationToken).ConfigureAwait(false);
+            var fields = await item.GetFieldsAsync(cancellationToken).ConfigureAwait(false);
 
             if (fields.TryGetShared(fieldName, out var sharedValue))
                 return sharedValue;

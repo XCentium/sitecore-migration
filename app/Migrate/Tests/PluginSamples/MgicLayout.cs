@@ -46,17 +46,17 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/layout/Renderings/MGIC")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             .Path("/sitecore/layout/Placeholder Settings/Project/MGIC")
             .DescendantsOnly()
             .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/layout/Placeholder Settings/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             .Path("/sitecore/layout/Renderings/Project/MGIC")
             .DescendantsOnly()
             .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/layout/Renderings/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             .AsParallel(8);
         }

@@ -46,9 +46,9 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Converted the active source contract to async all the way so future remote providers can share the same shape; the YAML provider now uses async file-stream reads and writes on `netstandard2.0`.
 - Multi-targeted the CLI and sample plugin projects for `net481;net8.0`.
 - Replaced the YAML-specific source factory with a provider-neutral `IItemRepositoryProvider` seam so the CLI can stay provider-agnostic.
-- Added source-driven target corpus support by item ID, including lazy `TargetItem` resolution, separate source/target field caches, and optional `--target`, `--target-index`, and `--target-provider` inputs.
-- Removed async action delegates from the public fluent builder surface. The runtime and repository internals can remain async, and any future async escape hatch should be limited to `UpdateFields()` and `Then()`.
-- Accepted the current synchronous fluent action overload shape: context-based instruction factories, enumerable factories, and property-level helper delegates where useful.
+- Added source-driven target corpus support by item ID, with target metadata exposed as `c.TargetItem` through sync index lookup.
+- Split repository-backed fields from mutable update payloads: `IItemFields` / `ItemFieldSnapshot` are read-only field snapshots, and `FieldContainer` remains the mutable instruction payload.
+- Added sync and async fluent delegate overloads that can request preloaded source fields and target fields by parameter shape.
 
 ### Partial
 - YAML parsing covers the current source-set shape, including shared fields, language-level unversioned fields, and versioned fields.
@@ -82,12 +82,14 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 
 - Add host-agnostic presentation helpers for `__Renderings` and `__Final Renderings`. Treat layout XML as a typed field value: parse with `XDocument`, expose rendering occurrences for filtering/moving/updating, and serialize back to Sitecore layout XML without adding `Sitecore.Kernel` to the source-driven runtime.
 - Keep V1 target corpus behavior source-driven. Existing `Path(...)` selection enumerates source items only; do not add target-driven path selection until there is a concrete target-only workflow such as delete/report target extras.
-- Use `c.TargetItem.Fields` for target field access. Do not add a separate `TargetFields` API unless a future use case proves that `TargetItem.Fields` is insufficient.
+- Keep `c.TargetItem` as metadata-only context state resolved through sync index lookup. Do not add `c.TargetFields`; target field access should come from target-field-aware delegate overloads.
+- In docs and samples, name field-aware lambda parameters by role, for example `(c, sourceFields)` and `(c, sourceFields, targetFields)`, since both field parameters share the `IItemFields` type.
 - Support additional hosts such as LINQPad or another lightweight runtime. Keep the command-line host available, but preserve the split between reusable builder/runtime APIs and host-specific loading/execution concerns.
-- Add synchronous field access on source items for `UpdateFields`, such as `UpdateFields(i => { i.SourceItem.Fields.ForVersion("en", 1)["Title"] = "Title"; return i.SourceItem.Fields; })`. Item fields should be usable for direct edits and for the existing projection/normalization builder style.
-- Make item field access lazy where possible. Write-only field updates should emit sparse field instructions without loading the source item fields; reads, projections, normalization, field copies, blob resolution, and source/target comparisons may materialize fields internally during execution.
-- If an async escape hatch is needed later, add it only to `UpdateFields()` and `Then()`. Do not add async variants to the rest of the fluent surface unless a concrete use case forces it.
-- Keep the current synchronous action overload surface unless tests expose an inconsistency. Future changes should preserve context-based instruction factories, enumerable factories, and property-level helper delegates where useful.
+- Use field-aware delegate overloads for source or target field access. Sparse `UpdateFields(c => new FieldContainer()...)` rules should not load fields; `UpdateFields((c, fields) => ...)` preloads source fields asynchronously before invoking the sync delegate.
+- Keep repository-backed item fields read-only. Projection flows should use `fields.Project().Latest().NormalizeToLatest().Build()` to create a detached mutable `FieldContainer`.
+- Provider implementations must keep `GetById(Guid)`, `GetChildren(Guid)`, `IItem.Parent`, `IItem.Children`, and `c.TargetItem` as index-backed metadata lookups only. Field parsing and YAML/file reads belong behind async field/blob APIs.
+- Keep async escape hatches on fluent actions where user-owned async work is realistic, including `WhenAsync`, all built-in instruction actions, and `ThenAsync`.
+- Keep `FieldContainer` mutable for detached update payloads and sentinel values such as `[[Blob]]` and `[[Reset]]`.
 
 ## Test Cases
 - Index a YAML source set and resolve items by ID and path.
@@ -95,12 +97,12 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Parse shared, unversioned, and versioned field blocks from YAML.
 - Run a small fluent slice against the YAML repository and verify the emitted instruction shape.
 - Run the command-line host with valid commands, invalid commands, and help flags.
-- Verify write-only `UpdateFields(i => i.SourceItem.Fields...)` rules do not load source fields unnecessarily once lazy field facades are implemented.
-- Verify `SourceItem.Fields` and `TargetItem.Fields` support both direct mutation and projection/normalization syntax without async plugin delegates.
-- Verify target corpus runs expose `SourceItem` and same-ID `TargetItem`, and non-target runs leave `TargetItem` null without changing existing source-only behavior.
+- Verify sparse `UpdateFields(c => new FieldContainer()...)` rules do not load source or target fields.
+- Verify `IItemFields` snapshots are read-only and `Project().Build()` returns a detached mutable `FieldContainer`.
+- Verify `c.TargetItem` returns same-ID target metadata when available, returns null when no target corpus or target item exists, and target-field-aware overloads pass null target fields when no target item exists.
 - Verify `Path(...)` remains source-driven when a target corpus is configured.
 - Verify missing same-ID target items can be used in predicates without exceptions.
-- Verify each built-in action supports context-based single-instruction, multi-instruction, and property-level delegate overloads without requiring plugin authors to use `.Then(...)` for ordinary dynamic values.
+- Verify each built-in action supports context-based, source-field-aware, source-and-target-field-aware, and async delegate overloads without requiring plugin authors to use `.Then(...)` for ordinary dynamic values.
 
 ## Assumptions
 - YAML is the only first-release source adapter.

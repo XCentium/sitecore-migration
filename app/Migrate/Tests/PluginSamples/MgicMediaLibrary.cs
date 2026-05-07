@@ -35,18 +35,18 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/media library/TMC logo")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToFirst())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToFirst().Build())
 
             .Path("/sitecore/media library/Project/MGIC/LOHub")
             .Path("/sitecore/media library/Project/MGIC/shared")
             .RootAndDescendants()
             .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Id == c.RootId ? "/sitecore/media library/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToFirst())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToFirst().Build())
 
             .Path("/sitecore/media library/Project/MGIC/MGIC")
             .DescendantsOnly()
             .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Id == c.RootId ? "/sitecore/media library/Project/mgic/mgic" : c.SourceItem.ParentId.ToIDString()))
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToFirst())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToFirst().Build())
             .AsParallel(8)
             ;
         }

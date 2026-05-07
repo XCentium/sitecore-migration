@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Instructions
@@ -9,7 +6,13 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
     public interface IPathContext
     {
         IItem SourceItem { get; }
+
+        /// <summary>
+        /// Gets the target item with the same ID as the current source item, or null when no target repository or item exists.
+        /// This is metadata-only and must be resolved from an index-backed lookup, not by loading fields.
+        /// </summary>
         IItem TargetItem { get; }
+
         IItem RootItem { get; }
         string RootPath { get; }
         Guid? RootId { get; }
@@ -17,11 +20,6 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         bool IncludeChildren { get; }
         bool IncludeDescendants { get; }
         bool EnableFieldCache { get; }
-        IReadOnlyDictionary<Guid, FieldContainer> SourceFieldCache { get; }
-        IReadOnlyDictionary<Guid, FieldContainer> TargetFieldCache { get; }
         string Path { get; }
-
-        Task<FieldContainer> GetOrAddSourceFieldsAsync(Guid id, Func<Task<FieldContainer>> loader, CancellationToken cancellationToken = default);
-        Task<FieldContainer> GetOrAddTargetFieldsAsync(Guid id, Func<Task<FieldContainer>> loader, CancellationToken cancellationToken = default);
     }
 }

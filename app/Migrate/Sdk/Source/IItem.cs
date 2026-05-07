@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Source
@@ -17,6 +19,6 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         string Path { get; }
         string FilePath { get; }
         string Database { get; }
-        FieldContainer Fields { get; }
+        Task<IItemFields> GetFieldsAsync(CancellationToken cancellationToken = default);
     }
 }

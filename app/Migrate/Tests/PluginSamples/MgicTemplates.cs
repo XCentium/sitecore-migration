@@ -47,17 +47,17 @@ namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
             .Path("/sitecore/templates/Feature/Workflow")
             .RootAndDescendants()
             .CreateItem()
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             .Path("/sitecore/templates/Project")
             .DescendantsOnly()
             .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/templates/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             .Path("/sitecore/templates/Branches/Project")
             .DescendantsOnly()
             .CreateItem(c => c.SourceItem.ToCreateItemInstruction(parentId: c.SourceItem.Parent.Equals(c.RootItem) ? "/sitecore/templates/Branches/Project/mgic" : c.SourceItem.ParentId.ToIDString()))
-            .UpdateFields(c => c.SourceItem.Fields.Latest().NormalizeToLatest())
+            .UpdateFields((c, fields) => fields.Project().Latest().NormalizeToLatest().Build())
 
             //// Announcements
             //.Path("/sitecore/content/myTCW/Announcements").RootAndDescendants()

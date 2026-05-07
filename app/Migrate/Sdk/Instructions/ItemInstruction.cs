@@ -49,6 +49,12 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         public string Parent { get; set; }
     }
 
+    public class DeleteItemInstruction : IInstruction
+    {
+        public string Action { get; } = "DeleteItem";
+        public string ItemId { get; set; }
+    }
+
     public sealed class GuidWithBracesConverter : JsonConverter<Guid>
     {
         public override Guid Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o) => Guid.Parse(r.GetString()!);

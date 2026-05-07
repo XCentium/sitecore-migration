@@ -31,8 +31,10 @@
     <Compile Include="Plugins\MigrationEntryAttribute.cs" />
     <Compile Include="Source\IIndexableItemRepository.cs" />
     <Compile Include="Source\IItem.cs" />
+    <Compile Include="Source\IItemFields.cs" />
     <Compile Include="Source\IItemRepository.cs" />
     <Compile Include="Source\IItemRepositoryProvider.cs" />
+    <Compile Include="Source\ItemFieldSnapshot.cs" />
     <Compile Include="Source\ResolvedItem.cs" />
     <Compile Include="Source\ScopeKind.cs" />
     <Compile Include="Source\FieldNormalizationSettings.cs" />

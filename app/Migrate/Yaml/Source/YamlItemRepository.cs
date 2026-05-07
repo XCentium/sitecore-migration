@@ -60,6 +60,22 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         public string[] Files { get; }
         public int ItemCount => byId.Count;
 
+        public ItemData GetById(Guid id)
+        {
+            return byId.TryGetValue(id, out var record) ? CreateItemData(record) : null;
+        }
+
+        public IReadOnlyList<ItemData> GetChildren(Guid parentId)
+        {
+            if (!childrenByParentId.TryGetValue(parentId, out var children))
+                return Array.Empty<ItemData>();
+
+            return children
+                .Select(GetById)
+                .Where(item => item != null)
+                .ToArray();
+        }
+
         public static async Task<YamlItemRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
             return await CreateAsync(rootPath, normalizationSettings, progress: null, cancellationToken).ConfigureAwait(false);
@@ -171,10 +187,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
-            if (!byId.TryGetValue(id, out var record))
-                return Task.FromResult<ItemData>(null);
-
-            return Task.FromResult(CreateItemData(record));
+            return Task.FromResult(GetById(id));
         }
 
         public Task<ItemData> GetByPathAsync(string path, IPathContext context, CancellationToken cancellationToken = default)
@@ -237,16 +250,16 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return items;
         }
 
-        public async Task<FieldContainer> GetFieldsAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default)
+        public async Task<ItemFieldSnapshot> GetFieldsAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default)
         {
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
             if (!byId.TryGetValue(id, out var record))
-                return new FieldContainer();
+                return ItemFieldSnapshot.Empty;
 
             var parsed = await parser.ParseAsync(record.FilePath).ConfigureAwait(false);
-            return await ConvertToFieldContainerAsync(parsed, context, cancellationToken).ConfigureAwait(false);
+            return ItemFieldSnapshot.FromContainer(await ConvertToFieldContainerAsync(parsed, context, cancellationToken).ConfigureAwait(false));
         }
 
         public async Task<string> GetBlobValueAsync(Guid id, IPathContext context, string language = null, string version = null, CancellationToken cancellationToken = default)
