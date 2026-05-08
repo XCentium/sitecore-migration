@@ -51,6 +51,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Added sync and async fluent delegate overloads that can request preloaded source fields and target fields by parameter shape.
 - Kept blob sentinels in the runtime instruction payload so `[[Blob]]` survives update generation and is resolved against the source corpus later.
 - Split the large test surface into focused runtime, projection, YAML corpus, and failure-path test files.
+- Added a public runtime host API so LINQPad or another C# host can call `GenerateInstructionsAsync(...)` and `BuildIndexAsync(...)` directly.
 
 ### Partial
 - YAML parsing covers the current source-set shape, including shared fields, language-level unversioned fields, and versioned fields.
@@ -86,7 +87,6 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Keep V1 target corpus behavior source-driven. Existing `Path(...)` selection enumerates source items only; do not add target-driven path selection until there is a concrete target-only workflow such as delete/report target extras.
 - Keep `c.TargetItem` as metadata-only context state resolved through sync index lookup. Do not add `c.TargetFields`; target field access should come from target-field-aware delegate overloads.
 - In docs and samples, name field-aware lambda parameters by role, for example `(c, sourceFields)` and `(c, sourceFields, targetFields)`, since both field parameters share the `IItemFields` type.
-- Support additional hosts such as LINQPad or another lightweight runtime. Keep the command-line host available, but preserve the split between reusable builder/runtime APIs and host-specific loading/execution concerns.
 - Use field-aware delegate overloads for source or target field access. Sparse `UpdateFields(c => new FieldContainer()...)` rules should not load fields; `UpdateFields((c, fields) => ...)` preloads source fields asynchronously before invoking the sync delegate.
 - Keep repository-backed item fields read-only. Projection flows should use `fields.Project().Latest().NormalizeToLatest().Build()` to create a detached mutable `FieldContainer`.
 - Provider implementations must keep `GetById(Guid)`, `GetChildren(Guid)`, `IItem.Parent`, `IItem.Children`, and `c.TargetItem` as index-backed metadata lookups only. Field parsing and YAML/file reads belong behind async field/blob APIs.

@@ -1,10 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using Nevnet.Sitecore.Migration.Plugins;
+using Nevnet.Sitecore.Migration.Runtime;
 using Nevnet.Sitecore.Migration.Sdk.Source;
-using Nevnet.Sitecore.Migration.Tasks;
-using Nevnet.Sitecore.Migration.Yaml;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.CommandLine;
 using System.Linq;
 using System.Threading.Tasks;
@@ -16,36 +16,38 @@ namespace Nevnet.Sitecore.Migration.Cli
         static async Task<int> Main(string[] args)
         {
             args ??= Array.Empty<string>();
+            args = NormalizeArguments(args);
 
-            var services = new ServiceCollection();
-            services.AddLogging(builder => builder.AddConsole());
-            services.AddSingleton(FieldNormalizationSettingsLoader.Load());
-            services.AddTransient<GenerateInstructionsTask>();
-            services.AddTransient<BuildIndexTask>();
-            services.AddItemProvider<YamlItemRepositoryProvider>();
-            services.AddSingleton(CreateRootCommand);
+            var services = new ServiceCollection()
+                .AddMigrationDefaults(FieldNormalizationSettingsLoader.Load())
+                .AddMigrationLogging()
+                .AddYamlMigrationProvider()
+                .AddMigrationRuntime();
 
-            using var provider = services.BuildServiceProvider();
-            var root = provider.GetRequiredService<RootCommand>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var runtime = serviceProvider.GetRequiredService<MigrationRuntime>();
+            var normalizationSettings = serviceProvider.GetRequiredService<FieldNormalizationSettings>();
+            var root = CreateRootCommand(runtime, normalizationSettings);
             var parseResult = root.Parse(args.Length == 0 ? new[] { "--help" } : args);
 
             return await parseResult.InvokeAsync();
         }
 
-        private static RootCommand CreateRootCommand(IServiceProvider services)
+        private static RootCommand CreateRootCommand(MigrationRuntime runtime, FieldNormalizationSettings normalizationSettings)
         {
             var root = new RootCommand("Sitecore migration utility.")
             {
-                CreateGenerateInstructionsCommand(services),
-                CreateBuildIndexCommand(services)
+                CreateGenerateInstructionsCommand(runtime, normalizationSettings),
+                CreateBuildIndexCommand(runtime, normalizationSettings)
             };
 
             return root;
         }
 
-        private static Command CreateGenerateInstructionsCommand(IServiceProvider services)
+        private static Command CreateGenerateInstructionsCommand(MigrationRuntime runtime, FieldNormalizationSettings normalizationSettings)
         {
-            var command = new Command("generate-instructions", "Generate migration NDJSON from the YAML source set.");
+            var command = new Command("generate-instructions", "Generate migration NDJSON batches from the YAML source set.");
             command.Aliases.Add("generate");
 
             var sourceOption = new Option<string>("--source")
@@ -53,10 +55,9 @@ namespace Nevnet.Sitecore.Migration.Cli
                 Description = "YAML source set root.",
                 Required = true
             };
-            var outputOption = new Option<string>("--output")
+            var outputFolderOption = new Option<string>("--output-folder")
             {
-                Description = "NDJSON output file.",
-                Required = true
+                Description = "Output folder for generated NDJSON files. Defaults to the current working directory."
             };
             var indexOption = new Option<string>("--index")
             {
@@ -75,11 +76,12 @@ namespace Nevnet.Sitecore.Migration.Cli
                 Description = "Optional migration assembly to load for custom generator logic. If omitted, the CLI scans adjacent DLLs and a plugins folder."
             };
             pluginAssemblyOption.Aliases.Add("-a");
-            var entryPointOption = new Option<string>("--entry-point")
+            var entryPointOption = new Option<string[]>("--entry-point")
             {
-                Description = "Attributed migration method name to invoke from the plugin assembly.",
+                Description = "Attributed migration method name to invoke from the plugin assembly. Repeat this option or pass comma-delimited names.",
                 Required = true
             };
+            entryPointOption.Arity = ArgumentArity.OneOrMore;
             entryPointOption.Aliases.Add("-e");
             var providerOption = new Option<string>("--provider")
             {
@@ -91,12 +93,15 @@ namespace Nevnet.Sitecore.Migration.Cli
             };
 
             sourceOption.Aliases.Add("-s");
-            outputOption.Aliases.Add("-o");
+            outputFolderOption.Aliases.Add("-o");
             indexOption.Aliases.Add("-i");
+            targetOption.Aliases.Add("-t");
+            targetIndexOption.Aliases.Add("-ti");
             providerOption.Aliases.Add("-p");
+            targetProviderOption.Aliases.Add("-tp");
 
             command.Add(sourceOption);
-            command.Add(outputOption);
+            command.Add(outputFolderOption);
             command.Add(indexOption);
             command.Add(targetOption);
             command.Add(targetIndexOption);
@@ -107,38 +112,151 @@ namespace Nevnet.Sitecore.Migration.Cli
 
             command.SetAction(async parseResult =>
             {
-                var source = parseResult.GetValue(sourceOption);
-                var output = parseResult.GetValue(outputOption);
-                var index = parseResult.GetValue(indexOption);
-                var target = parseResult.GetValue(targetOption);
-                var targetIndex = parseResult.GetValue(targetIndexOption);
-                var pluginAssemblyPath = parseResult.GetValue(pluginAssemblyOption);
-                var entryPoint = parseResult.GetValue(entryPointOption);
+                var outputFolder = Path.GetFullPath(parseResult.GetValue(outputFolderOption) ?? Environment.CurrentDirectory);
                 var providerName = parseResult.GetValue(providerOption);
+                var targetPath = parseResult.GetValue(targetOption);
+                var targetIndexPath = parseResult.GetValue(targetIndexOption);
                 var targetProviderName = parseResult.GetValue(targetProviderOption);
+                var pluginAssemblyPath = parseResult.GetValue(pluginAssemblyOption);
+                var entryPoints = parseResult.GetValue(entryPointOption) ?? Array.Empty<string>();
+                var resolvedEntryPoints = await MigrationPluginInvoker.ResolveManyAsync(
+                    pluginAssemblyPath,
+                    NormalizeEntryPoints(entryPoints)).ConfigureAwait(false);
 
-                var task = services.GetRequiredService<GenerateInstructionsTask>();
-                var logger = services.GetRequiredService<ILogger<Program>>();
-                logger.LogInformation("Loading source repository from {Source}.", source);
-                var repository = await CreateItemRepositoryAsync(services, providerName, source, index);
-                logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
-
-                IItemRepository targetRepository = null;
-                if (!string.IsNullOrWhiteSpace(target) || !string.IsNullOrWhiteSpace(targetIndex))
+                var session = runtime.CreateSession(new MigrationSessionOptions
                 {
-                    var resolvedTargetProvider = string.IsNullOrWhiteSpace(targetProviderName) ? providerName : targetProviderName;
-                    logger.LogInformation("Loading target repository from {Target}.", string.IsNullOrWhiteSpace(targetIndex) ? target : targetIndex);
-                    targetRepository = await CreateItemRepositoryAsync(services, resolvedTargetProvider, target, targetIndex);
-                    logger.LogInformation("Loaded {ItemCount} target items from provider {Provider}.", targetRepository.ItemCount, string.IsNullOrWhiteSpace(resolvedTargetProvider) ? "yaml" : resolvedTargetProvider);
+                    SourcePath = parseResult.GetValue(sourceOption),
+                    TargetPath = targetPath,
+                    ProviderName = providerName,
+                    TargetProviderName = targetProviderName,
+                    NormalizationSettings = normalizationSettings
+                });
+
+                var sourceIndexPath = parseResult.GetValue(indexOption);
+                if (string.IsNullOrWhiteSpace(sourceIndexPath))
+                    await session.BuildSourceIndexAsync().ConfigureAwait(false);
+                else
+                    await session.LoadSourceIndexAsync(sourceIndexPath).ConfigureAwait(false);
+
+                if (!string.IsNullOrWhiteSpace(targetPath) || !string.IsNullOrWhiteSpace(targetIndexPath))
+                {
+                    if (string.IsNullOrWhiteSpace(targetIndexPath))
+                        await session.BuildTargetIndexAsync().ConfigureAwait(false);
+                    else
+                        await session.LoadTargetIndexAsync(targetIndexPath).ConfigureAwait(false);
                 }
 
-                await task.RunAsync(repository, output, pluginAssemblyPath, entryPoint, targetRepository);
+                Directory.CreateDirectory(outputFolder);
+
+                var usedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var entryPoint in resolvedEntryPoints)
+                {
+                    var outputPath = Path.Combine(outputFolder, BuildOutputFileName(entryPoint.Name));
+                    if (!usedFileNames.Add(Path.GetFileNameWithoutExtension(outputPath)))
+                        throw new InvalidOperationException($"Multiple migration entry points resolve to the same output file name '{Path.GetFileName(outputPath)}'.");
+
+                    var options = new MigrationGenerationOptions
+                    {
+                        OutputPath = outputPath,
+                        IndexPath = null,
+                        TargetPath = targetPath,
+                        TargetIndexPath = targetIndexPath,
+                        ProviderName = providerName,
+                        TargetProviderName = targetProviderName,
+                        NormalizationSettings = normalizationSettings
+                    };
+
+                    await session.GenerateInstructionsAsync(options, entryPoint.Configure).ConfigureAwait(false);
+                }
             });
 
             return command;
         }
 
-        private static Command CreateBuildIndexCommand(IServiceProvider services)
+        private static string BuildOutputFileName(string entryPointName)
+        {
+            if (string.IsNullOrWhiteSpace(entryPointName))
+                throw new InvalidOperationException("A migration entry point name is required.");
+
+            var sanitized = new string(entryPointName
+                .Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character)
+                .ToArray())
+                .Trim();
+
+            if (string.IsNullOrWhiteSpace(sanitized))
+                throw new InvalidOperationException($"The migration entry point '{entryPointName}' could not be converted to a valid output file name.");
+
+            return sanitized + ".ndjson";
+        }
+
+        private static IReadOnlyList<string> NormalizeEntryPoints(IEnumerable<string> entryPoints)
+        {
+            if (entryPoints == null)
+                return Array.Empty<string>();
+
+            var normalized = new List<string>();
+            foreach (var entryPointGroup in entryPoints)
+            {
+                if (string.IsNullOrWhiteSpace(entryPointGroup))
+                    continue;
+
+                var parts = entryPointGroup.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var part in parts)
+                {
+                    var trimmed = part.Trim();
+                    if (!string.IsNullOrWhiteSpace(trimmed))
+                        normalized.Add(trimmed);
+                }
+            }
+
+            return normalized;
+        }
+
+        private static string[] NormalizeArguments(string[] args)
+        {
+            if (args == null || args.Length == 0)
+                return Array.Empty<string>();
+
+            var normalized = new List<string>(args.Length);
+            for (var i = 0; i < args.Length; i++)
+            {
+                var current = args[i];
+                if (!IsEntryPointOption(current))
+                {
+                    normalized.Add(current);
+                    continue;
+                }
+
+                normalized.Add(current);
+                if (i == args.Length - 1)
+                    continue;
+
+                var entryPointValues = new List<string>();
+                while (i + 1 < args.Length && !IsOptionToken(args[i + 1]))
+                {
+                    entryPointValues.Add(args[++i]);
+                }
+
+                if (entryPointValues.Count > 0)
+                    normalized.Add(string.Join(" ", entryPointValues));
+            }
+
+            return normalized.ToArray();
+        }
+
+        private static bool IsEntryPointOption(string token)
+        {
+            return string.Equals(token, "-e", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(token, "--entry-point", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsOptionToken(string token)
+        {
+            return !string.IsNullOrWhiteSpace(token) && token.StartsWith("-", StringComparison.Ordinal);
+        }
+
+        private static Command CreateBuildIndexCommand(MigrationRuntime runtime, FieldNormalizationSettings normalizationSettings)
         {
             var command = new Command("build-index", "Build a protobuf lookup cache from the YAML source set.");
             command.Aliases.Add("build");
@@ -150,16 +268,11 @@ namespace Nevnet.Sitecore.Migration.Cli
             };
             var outputOption = new Option<string>("--output")
             {
-                Description = "Protobuf index output file.",
-                Required = true
+                Description = "Protobuf index output file. Defaults to source-index.pb in the current working directory."
             };
             var providerOption = new Option<string>("--provider")
             {
                 Description = "Item provider to use."
-            };
-            var targetProviderOption = new Option<string>("--target-provider")
-            {
-                Description = "Optional target item provider to use. Defaults to --provider."
             };
 
             sourceOption.Aliases.Add("-s");
@@ -172,50 +285,22 @@ namespace Nevnet.Sitecore.Migration.Cli
 
             command.SetAction(async parseResult =>
             {
-                var source = parseResult.GetValue(sourceOption);
-                var outputFile = parseResult.GetValue(outputOption);
-                var providerName = parseResult.GetValue(providerOption);
+                var outputPath = parseResult.GetValue(outputOption);
+                if (string.IsNullOrWhiteSpace(outputPath))
+                    outputPath = Path.Combine(Environment.CurrentDirectory, "source-index.pb");
 
-                var task = services.GetRequiredService<BuildIndexTask>();
-                var logger = services.GetRequiredService<ILogger<Program>>();
-                logger.LogInformation("Loading source repository from {Source} to build index.", source);
-                var repository = await CreateIndexableItemRepositoryAsync(services, providerName, source);
-                logger.LogInformation("Loaded {ItemCount} source items from provider {Provider}.", repository.ItemCount, string.IsNullOrWhiteSpace(providerName) ? "yaml" : providerName);
-                await task.RunAsync(repository, outputFile);
+                var options = new MigrationIndexOptions
+                {
+                    SourcePath = parseResult.GetValue(sourceOption),
+                    OutputPath = Path.GetFullPath(outputPath),
+                    ProviderName = parseResult.GetValue(providerOption),
+                    NormalizationSettings = normalizationSettings
+                };
+
+                await runtime.BuildIndexAsync(options).ConfigureAwait(false);
             });
 
             return command;
-        }
-
-        private static async Task<IItemRepository> CreateItemRepositoryAsync(IServiceProvider services, string providerName, string sourcePath, string indexPath)
-        {
-            var resolvedProvider = string.IsNullOrWhiteSpace(providerName)
-                ? "yaml"
-                : providerName.Trim();
-
-            var provider = services.GetRequiredService<IEnumerable<IItemRepositoryProvider>>()
-                .FirstOrDefault(item => item != null && item.Name.Equals(resolvedProvider, StringComparison.OrdinalIgnoreCase));
-            if (provider == null)
-                throw new NotSupportedException($"Unsupported item provider: {resolvedProvider}");
-
-            var normalizationSettings = services.GetRequiredService<FieldNormalizationSettings>();
-            return string.IsNullOrWhiteSpace(indexPath)
-                ? await provider.CreateAsync(sourcePath, normalizationSettings).ConfigureAwait(false)
-                : await provider.CreateFromIndexAsync(indexPath, normalizationSettings).ConfigureAwait(false);
-        }
-
-        private static async Task<IIndexableItemRepository> CreateIndexableItemRepositoryAsync(IServiceProvider services, string providerName, string sourcePath)
-        {
-            var resolvedProvider = string.IsNullOrWhiteSpace(providerName)
-                ? "yaml"
-                : providerName.Trim();
-
-            var provider = services.GetRequiredService<IEnumerable<IItemRepositoryProvider>>()
-                .FirstOrDefault(item => item != null && item.Name.Equals(resolvedProvider, StringComparison.OrdinalIgnoreCase));
-            if (provider == null)
-                throw new NotSupportedException($"Unsupported item provider: {resolvedProvider}");
-
-            return await provider.CreateIndexableAsync(sourcePath).ConfigureAwait(false);
         }
     }
 }

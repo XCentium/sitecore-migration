@@ -10,13 +10,22 @@ using Nevnet.Sitecore.Migration.Sdk.Plugins;
 
 namespace Nevnet.Sitecore.Migration.Plugins
 {
-    internal static class MigrationPluginInvoker
+    public static class MigrationPluginInvoker
     {
-        internal static async Task<InstructionGenerator> InvokeAsync(InstructionGenerator generator, string assemblyPath = null, string entryPoint = null)
+        public sealed class ResolvedEntryPoint
         {
-            if (generator == null)
-                throw new ArgumentNullException(nameof(generator));
+            public ResolvedEntryPoint(string name, Func<IMigrationBuilder, Task> configure)
+            {
+                Name = name;
+                Configure = configure;
+            }
 
+            public string Name { get; }
+            public Func<IMigrationBuilder, Task> Configure { get; }
+        }
+
+        public static Task<Func<IMigrationBuilder, Task>> ResolveAsync(string assemblyPath = null, string entryPoint = null)
+        {
             var assemblies = ResolveAssemblies(assemblyPath).ToList();
             if (assemblies.Count == 0)
             {
@@ -40,7 +49,61 @@ namespace Nevnet.Sitecore.Migration.Plugins
             }
 
             var method = candidateMethods[0];
-            return await InvokeMethodAsync(method, generator).ConfigureAwait(false);
+            return Task.FromResult(CreateConfigurator(method));
+        }
+
+        public static Task<IReadOnlyList<ResolvedEntryPoint>> ResolveManyAsync(string assemblyPath, IEnumerable<string> entryPoints)
+        {
+            if (entryPoints == null)
+                throw new ArgumentNullException(nameof(entryPoints));
+
+            var requestedEntryPoints = entryPoints
+                .Where(entryPoint => !string.IsNullOrWhiteSpace(entryPoint))
+                .Select(entryPoint => entryPoint.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (requestedEntryPoints.Length == 0)
+                throw new ArgumentException("At least one migration entry point is required.", nameof(entryPoints));
+
+            var assemblies = ResolveAssemblies(assemblyPath).ToList();
+            if (assemblies.Count == 0)
+            {
+                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, null));
+            }
+
+            var candidateMethods = assemblies
+                .Where(assembly => assembly != null)
+                .SelectMany(assembly => FindCandidateMethods(assembly, null))
+                .ToList();
+
+            if (candidateMethods.Count == 0)
+            {
+                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, null));
+            }
+
+            var resolved = new List<ResolvedEntryPoint>(requestedEntryPoints.Length);
+            foreach (var requestedEntryPoint in requestedEntryPoints)
+            {
+                var matches = candidateMethods
+                    .Where(method => IsMatch(GetMigrationEntryAttribute(method), method, requestedEntryPoint))
+                    .ToList();
+
+                if (matches.Count == 0)
+                    throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, requestedEntryPoint));
+
+                if (matches.Count > 1)
+                {
+                    var names = string.Join(", ", matches.Select(method => method.DeclaringType.FullName + "." + method.Name));
+                    throw new InvalidOperationException($"Multiple migration entry points were found for '{requestedEntryPoint}'. Specify a more specific name. Matches: {names}");
+                }
+
+                var method = matches[0];
+                var attribute = GetMigrationEntryAttribute(method);
+                resolved.Add(new ResolvedEntryPoint(attribute.Name, CreateConfigurator(method)));
+            }
+
+            return Task.FromResult((IReadOnlyList<ResolvedEntryPoint>)resolved);
         }
 
         private static string BuildNoEntryPointMessage(string assemblyPath, string entryPoint)
@@ -58,38 +121,44 @@ namespace Nevnet.Sitecore.Migration.Plugins
             return "No migration entry point was found. Specify --plugin-assembly and --entry-point, or place a plugin DLL in the local plugins folder.";
         }
 
-        private static async Task<InstructionGenerator> InvokeMethodAsync(MethodInfo method, InstructionGenerator generator)
+        private static Func<IMigrationBuilder, Task> CreateConfigurator(MethodInfo method)
         {
-            var targetInstance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType);
-            var invoked = method.Invoke(targetInstance, new object[] { generator });
-
-            if (method.ReturnType == typeof(void))
-                return generator;
-
-            if (method.ReturnType == typeof(Task))
+            return async builder =>
             {
-                var task = invoked as Task;
-                if (task == null)
-                    throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' did not return a Task instance.");
+                if (builder == null)
+                    throw new ArgumentNullException(nameof(builder));
 
-                await task.ConfigureAwait(false);
-                return generator;
-            }
+                var targetInstance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType);
+                var invoked = method.Invoke(targetInstance, new object[] { builder });
 
-            if (method.ReturnType == typeof(InstructionGenerator) || method.ReturnType == typeof(IMigrationBuilder))
-                return generator;
+                if (method.ReturnType == typeof(void))
+                    return;
 
-            if (IsTaskOfSupportedType(method.ReturnType))
-            {
-                var task = invoked as Task;
-                if (task == null)
-                    throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' did not return a compatible Task instance.");
+                if (method.ReturnType == typeof(Task))
+                {
+                    var task = invoked as Task;
+                    if (task == null)
+                        throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' did not return a Task instance.");
 
-                await task.ConfigureAwait(false);
-                return generator;
-            }
+                    await task.ConfigureAwait(false);
+                    return;
+                }
 
-            throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' returned an unsupported type.");
+                if (method.ReturnType == typeof(InstructionGenerator) || method.ReturnType == typeof(IMigrationBuilder))
+                    return;
+
+                if (IsTaskOfSupportedType(method.ReturnType))
+                {
+                    var task = invoked as Task;
+                    if (task == null)
+                        throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' did not return a compatible Task instance.");
+
+                    await task.ConfigureAwait(false);
+                    return;
+                }
+
+                throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' returned an unsupported type.");
+            };
         }
 
         private static IEnumerable<Assembly> ResolveAssemblies(string assemblyPath)
@@ -165,6 +234,13 @@ namespace Nevnet.Sitecore.Migration.Plugins
                     yield return method;
                 }
             }
+        }
+
+        private static MigrationEntryAttribute GetMigrationEntryAttribute(MethodInfo method)
+        {
+            return method.GetCustomAttributes(typeof(MigrationEntryAttribute), false)
+                .OfType<MigrationEntryAttribute>()
+                .FirstOrDefault();
         }
 
         private static bool IsMatch(MigrationEntryAttribute attribute, MethodInfo method, string entryPoint)

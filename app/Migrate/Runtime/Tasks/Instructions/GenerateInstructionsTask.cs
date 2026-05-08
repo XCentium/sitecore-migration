@@ -1,8 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Plugins;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
-using Nevnet.Sitecore.Migration.Sdk.Plugins;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 using System.IO;
@@ -19,21 +17,38 @@ namespace Nevnet.Sitecore.Migration.Tasks
         private const int FlushInterval = 100;
         private const int FlushToDiskInterval = 500;
         private const int LogInterval = 1000;
-        private readonly ILogger<GenerateInstructionsTask> logger;
+        private readonly ILogger logger;
 
-        public GenerateInstructionsTask(ILogger<GenerateInstructionsTask> logger)
+        public GenerateInstructionsTask(ILogger logger = null)
         {
-            this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.logger = logger;
         }
 
-        public async Task RunAsync(IItemRepository sourceRepository, string fileName, string pluginAssemblyPath = null, string entryPoint = null, IItemRepository targetRepository = null)
+        public Task RunAsync(IItemRepository sourceRepository, string fileName, Action<IMigrationBuilder> configure, IItemRepository targetRepository = null)
+        {
+            if (configure == null)
+                throw new ArgumentNullException(nameof(configure));
+
+            return RunAsync(sourceRepository, fileName, builder =>
+            {
+                configure(builder);
+                return Task.CompletedTask;
+            }, targetRepository);
+        }
+
+        public async Task RunAsync(IItemRepository sourceRepository, string fileName, Func<IMigrationBuilder, Task> configure, IItemRepository targetRepository = null)
         {
             if (sourceRepository == null)
                 throw new ArgumentNullException(nameof(sourceRepository));
 
-            var generator = new InstructionGenerator(sourceRepository, targetRepository);
+            if (string.IsNullOrWhiteSpace(fileName))
+                throw new ArgumentException("An output file path is required.", nameof(fileName));
 
-            generator = await MigrationPluginInvoker.InvokeAsync(generator, pluginAssemblyPath, entryPoint).ConfigureAwait(false);
+            if (configure == null)
+                throw new ArgumentNullException(nameof(configure));
+
+            var generator = new InstructionGenerator(sourceRepository, targetRepository);
+            await configure(generator).ConfigureAwait(false);
 
             using var stream = new FileStream(fileName, FileMode.Create, FileAccess.Write, FileShare.Read, bufferSize: 16384, useAsync: true);
             using var writer = new StreamWriter(stream, Encoding.UTF8, bufferSize: 4096);
@@ -57,12 +72,12 @@ namespace Nevnet.Sitecore.Migration.Tasks
                     stream.Flush(flushToDisk: true);
 
                 if ((written % LogInterval) == 0)
-                    logger.LogInformation("Generated {InstructionCount} instruction(s) ({BytesWritten} byte(s)) to {OutputFile}.", written, stream.Position, fileName);
+                    logger?.LogInformation("Generated {InstructionCount} instruction(s) ({BytesWritten} byte(s)) to {OutputFile}.", written, stream.Position, fileName);
             }
 
             await writer.FlushAsync().ConfigureAwait(false);
             stream.Flush(flushToDisk: true);
-            logger.LogInformation("Generated {InstructionCount} instruction(s) ({BytesWritten} byte(s)) to {OutputFile}.", written, stream.Position, fileName);
+            logger?.LogInformation("Generated {InstructionCount} instruction(s) ({BytesWritten} byte(s)) to {OutputFile}.", written, stream.Position, fileName);
         }
     }
 }

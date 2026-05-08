@@ -49,6 +49,7 @@
     <Compile Include="RuntimeTests\InstructionGeneratorValidationTests.cs" />
     <Compile Include="RuntimeTests\InstructionGeneratorWhenTests.cs" />
     <Compile Include="RuntimeTests\ItemFieldSnapshotTests.cs" />
+    <Compile Include="RuntimeTests\MigrationRuntimeTests.cs" />
     <Compile Include="RuntimeTests\TestHelpers.cs" />
     <Compile Include="YamlCorpusTests\YamlCorpusTests.cs" />
     <Compile Include="PluginSamples\MgicLayout.cs" />

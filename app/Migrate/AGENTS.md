@@ -3,11 +3,11 @@
 ## Project Structure & Module Organization
 Source lives in four project folders under `app`:
 - `Sdk` for the public plugin SDK and source contracts.
-- `Runtime` for the runtime builder, instruction serialization, and host-agnostic task handlers.
+- `Runtime` for the runtime builder, instruction serialization, and host-agnostic execution APIs.
 - `Yaml` for the YAML-backed source repository and index builder.
 - `Cli` for the console host and command wiring.
 
-The active build is `Migrate.exe` for `generate-instructions` and `build-index`. Keep notes and parity references in `Notes` so they stay near the active code but out of the executable surface.
+The active build is `Migrate.exe` for `generate-instructions` and `build-index`, but the same runtime can also be embedded from hosts such as LINQPad. Keep notes and parity references in `Notes` so they stay near the active code but out of the executable surface.
 
 ## Build, Test, and Development Commands
 - `dotnet restore ..\Nevnet.Sitecore.Migration.sln` restores packages from `nuget.org`.
@@ -16,9 +16,10 @@ The active build is `Migrate.exe` for `generate-instructions` and `build-index`.
 - `dotnet publish .\Cli\Nevnet.Sitecore.Migration.Cli.csproj -c Release -f net8.0` produces `Cli\bin\Release\net8.0\win-x64\publish\`.
 - Visual Studio publish profiles live in `Cli\Properties\PublishProfiles\`; the `net8.0` profile is framework-dependent single-file.
 - `dotnet build ..\Nevnet.Sitecore.Migration.sln -c Release` produces the Release output under the `Cli` project folder.
-- `Migrate.exe` runs the source-driven CLI; pass the required command-line arguments for the selected command before executing it.
+- `Migrate.exe` runs the source-driven CLI; pass the required command-line arguments for the selected command before executing it. `generate-instructions` is batch-oriented and writes one `.ndjson` file per `--entry-point` into the `--output-folder`, defaulting to the current working directory when omitted. `--entry-point` can be repeated or comma-delimited.
+- `Nevnet.Sitecore.Migration.Runtime` exposes `GenerateInstructionsAsync(...)` and `BuildIndexAsync(...)` for direct host embedding.
 - `--provider` defaults to `yaml` for the source-driven commands. The CLI selects a provider-neutral source adapter by name instead of binding directly to YAML creation code.
-- `--plugin-assembly` and `--entry-point` are the extension hooks for custom generator methods that receive `IMigrationBuilder`. If `--plugin-assembly` is omitted, the CLI checks already-loaded AppDomain assemblies and then a local `plugins` folder for attributed entry points.
+- `--plugin-assembly` and `--entry-point` are the extension hooks for custom generator methods that receive `IMigrationBuilder`. `generate-instructions` defaults `--output-folder` to the current working directory and requires at least one `--entry-point`. `--entry-point` can be repeated or comma-delimited. If `--plugin-assembly` is omitted, the CLI checks already-loaded AppDomain assemblies and then a local `plugins` folder for attributed entry points. The LINQPad/session path should build or load the source index first, then generate from the session.
 - The repo includes `app/Migrate/Tests` as a sample plugin-style assembly that references `Nevnet.Sitecore.Migration` and uses `[MigrationEntry]`.
 - The source repositories are async all the way. YAML targets `netstandard2.0` and uses async file streams for reads and writes; avoid adding sync file I/O back into the provider layer.
 - The current ship target is multi-targeted `net481;net8.0`; keep the public plugin SDK isolated in `Sdk`.

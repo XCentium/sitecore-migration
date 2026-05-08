@@ -1,8 +1,6 @@
 using Nevnet.Sitecore.Migration.Sdk;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Plugins;
-using System;
-using System.Linq;
 
 namespace Nevnet.Sitecore.Migration.Tests.PluginSamples
 {

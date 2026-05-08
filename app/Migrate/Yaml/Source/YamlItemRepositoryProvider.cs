@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 using Nevnet.Sitecore.Migration.Yaml.Source;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -8,9 +9,9 @@ namespace Nevnet.Sitecore.Migration.Yaml
 {
     public sealed class YamlItemRepositoryProvider : IItemRepositoryProvider
     {
-        private readonly ILogger<YamlItemRepositoryProvider> logger;
+        private readonly ILogger logger;
 
-        public YamlItemRepositoryProvider(ILogger<YamlItemRepositoryProvider> logger = null)
+        public YamlItemRepositoryProvider(ILogger logger = null)
         {
             this.logger = logger;
         }

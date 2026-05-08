@@ -2,7 +2,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35931.197
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration", "Migrate\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj", "{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Runtime", "Migrate\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj", "{3875ACC6-6C85-48BA-B4DE-8C35DBAEE458}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nevnet.Sitecore.Migration.Sdk", "Migrate\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj", "{4D4D6A39-4A2B-4C5A-8A0E-5D8A4E5DBE8F}"
 EndProject
@@ -24,6 +24,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Files", "Solution 
 	ProjectSection(SolutionItems) = preProject
 		Migrate\AGENTS.md = Migrate\AGENTS.md
 		..\items\content.module.json = ..\items\content.module.json
+		..\scripts\LINQPad.linq = ..\scripts\LINQPad.linq
 		..\items\media.module.json = ..\items\media.module.json
 		..\scripts\Migrate-Data.ps1 = ..\scripts\Migrate-Data.ps1
 		Migrate\README.md = Migrate\README.md
@@ -87,7 +88,7 @@ Global
 		{F4280F91-8E5D-4834-AF29-5F4A90CEBDF3} = {0F4A816C-D91C-4523-95B3-F39FC0C7B663}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
-		SolutionGuid = {E9600BCA-57ED-4A06-AA6B-453D847F4575}
 		EnterpriseLibraryConfigurationToolBinariesPathV6 = packages\EnterpriseLibrary.Common.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.6.0.1304.0\lib\portable-net45+win+wp8;packages\EnterpriseLibrary.TransientFaultHandling.Caching.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.Data.6.0.1304.1\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.ServiceBus.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.WindowsAzure.Storage.6.0.1304.0\lib\NET45;packages\EnterpriseLibrary.TransientFaultHandling.Configuration.6.0.1304.0\lib\NET45
+		SolutionGuid = {E9600BCA-57ED-4A06-AA6B-453D847F4575}
 	EndGlobalSection
 EndGlobal

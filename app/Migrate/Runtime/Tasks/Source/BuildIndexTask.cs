@@ -10,22 +10,25 @@ namespace Nevnet.Sitecore.Migration.Tasks
     {
         private readonly ILogger logger;
 
-        public BuildIndexTask(ILogger<BuildIndexTask> logger)
+        public BuildIndexTask(ILogger logger = null)
         {
             this.logger = logger;
         }
 
-        public async Task RunAsync(IIndexableItemRepository repository, string indexFilePath)
+        public async Task<IIndexableItemRepository> RunAsync(IIndexableItemRepository repository, string indexFilePath = null)
         {
             if (repository == null)
                 throw new ArgumentNullException(nameof(repository));
 
-            var resolvedIndexPath = string.IsNullOrWhiteSpace(indexFilePath)
-                ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "source-index.pb")
-                : indexFilePath;
+            if (string.IsNullOrWhiteSpace(indexFilePath))
+            {
+                logger?.LogInformation("Built protobuf index in memory from {ItemCount} source items.", repository.ItemCount);
+                return repository;
+            }
 
-            var writtenPath = await repository.SaveIndexAsync(resolvedIndexPath).ConfigureAwait(false);
+            var writtenPath = await repository.SaveIndexAsync(indexFilePath).ConfigureAwait(false);
             logger?.LogInformation("Built protobuf index at {IndexPath} from {ItemCount} source items.", writtenPath, repository.ItemCount);
+            return repository;
         }
     }
 }

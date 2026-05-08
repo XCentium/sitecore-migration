@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
@@ -7,7 +8,7 @@ using Nevnet.Sitecore.Migration.Sdk.Source;
 
 namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
 {
-    internal sealed class FakeItemRepository : IItemRepository
+    internal sealed class FakeItemRepository : IIndexableItemRepository
     {
         private readonly Dictionary<Guid, ItemData> items = new Dictionary<Guid, ItemData>();
         private readonly Dictionary<string, ItemData> itemsByPath = new Dictionary<string, ItemData>(StringComparer.OrdinalIgnoreCase);
@@ -40,6 +41,8 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         public int GetFieldsAsyncCalls { get; private set; }
 
         public int GetBlobValueAsyncCalls { get; private set; }
+
+        public int SaveIndexAsyncCalls { get; private set; }
 
         public FakeItemRepository AddItem(ItemData item, FieldContainer fieldContainer = null)
         {
@@ -132,6 +135,16 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         public Task<string> GetTemplateNameAsync(Guid templateId, CancellationToken cancellationToken = default)
         {
             return Task.FromResult<string>(null);
+        }
+
+        public Task<string> SaveIndexAsync(string indexFilePath, CancellationToken cancellationToken = default)
+        {
+            SaveIndexAsyncCalls++;
+
+            if (!string.IsNullOrWhiteSpace(indexFilePath))
+                File.WriteAllText(indexFilePath, $"{ItemCount}");
+
+            return Task.FromResult(indexFilePath);
         }
 
         public bool TryGetFinalState(Guid stateId, out bool isFinal)

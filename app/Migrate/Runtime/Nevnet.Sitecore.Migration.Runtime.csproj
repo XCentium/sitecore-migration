@@ -23,16 +23,22 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.6" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.6" />
     <PackageReference Include="System.Threading.Channels" Version="10.0.6" />
     <PackageReference Include="System.Text.Json" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.6" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
+    <ProjectReference Include="..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="MigrationGenerationOptions.cs" />
+    <Compile Include="MigrationIndexOptions.cs" />
+    <Compile Include="MigrationSession.cs" />
+    <Compile Include="MigrationSessionOptions.cs" />
+    <Compile Include="MigrationRuntime.cs" />
     <Compile Include="Plugins\MigrationPluginInvoker.cs" />
     <Compile Include="Instructions\InstructionGenerator.cs" />
     <Compile Include="Instructions\InstructionPlan.cs" />
