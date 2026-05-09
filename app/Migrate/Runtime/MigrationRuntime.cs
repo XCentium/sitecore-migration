@@ -12,7 +12,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
 {
     public sealed class MigrationRuntime
     {
-        private readonly IReadOnlyDictionary<string, IItemRepositoryProvider> providers;
+        private readonly IReadOnlyDictionary<string, IRepositoryProvider> providers;
         private readonly ILogger logger;
 
         public MigrationRuntime() : this(null, null)
@@ -23,15 +23,15 @@ namespace Nevnet.Sitecore.Migration.Runtime
         {
         }
 
-        public MigrationRuntime(IEnumerable<IItemRepositoryProvider> providers) : this(null, providers)
+        public MigrationRuntime(IEnumerable<IRepositoryProvider> providers) : this(null, providers)
         {
         }
 
-        public MigrationRuntime(ILogger logger, IEnumerable<IItemRepositoryProvider> providers)
+        public MigrationRuntime(ILogger logger, IEnumerable<IRepositoryProvider> providers)
         {
             this.logger = logger;
-            var providerMap = new Dictionary<string, IItemRepositoryProvider>(StringComparer.OrdinalIgnoreCase);
-            AddProvider(providerMap, new YamlItemRepositoryProvider(logger));
+            var providerMap = new Dictionary<string, IRepositoryProvider>(StringComparer.OrdinalIgnoreCase);
+            AddProvider(providerMap, new YamlRepositoryProvider(logger));
 
             if (providers != null)
             {
@@ -66,7 +66,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
                 options.ProviderName,
                 options.SourcePath,
                 options.IndexPath,
-                options.NormalizationSettings).ConfigureAwait(false);
+                null).ConfigureAwait(false);
 
             IItemRepository targetRepository = null;
             if (options.TargetRepository != null)
@@ -78,12 +78,11 @@ namespace Nevnet.Sitecore.Migration.Runtime
                 var targetProviderName = string.IsNullOrWhiteSpace(options.TargetProviderName)
                     ? options.ProviderName
                     : options.TargetProviderName;
-
                 targetRepository = await CreateRepositoryAsync(
                     targetProviderName,
                     options.TargetPath,
                     options.TargetIndexPath,
-                    options.NormalizationSettings).ConfigureAwait(false);
+                    null).ConfigureAwait(false);
             }
 
             var task = new GenerateInstructionsTask(logger);
@@ -111,7 +110,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
             ValidateRequiredPath(options.IndexPath, nameof(options.IndexPath), "An index path is required.");
 
             var provider = ResolveProvider(options.ProviderName);
-            return await provider.CreateFromIndexAsync(options.IndexPath, options.NormalizationSettings).ConfigureAwait(false);
+            return await provider.CreateFromIndexAsync(options.IndexPath).ConfigureAwait(false);
         }
 
         private static void ValidateGenerationOptions(MigrationGenerationOptions options, Func<IMigrationBuilder, Task> configure)
@@ -131,15 +130,15 @@ namespace Nevnet.Sitecore.Migration.Runtime
                 throw new ArgumentException(message, parameterName);
         }
 
-        internal async Task<IItemRepository> CreateRepositoryAsync(string providerName, string sourcePath, string indexPath, FieldNormalizationSettings normalizationSettings)
+        internal async Task<IItemRepository> CreateRepositoryAsync(string providerName, string sourcePath, string indexPath, object providerOptions)
         {
             var provider = ResolveProvider(providerName);
             return string.IsNullOrWhiteSpace(indexPath)
-                ? await provider.CreateAsync(sourcePath, normalizationSettings).ConfigureAwait(false)
-                : await provider.CreateFromIndexAsync(indexPath, normalizationSettings).ConfigureAwait(false);
+                ? await provider.CreateAsync(sourcePath, providerOptions).ConfigureAwait(false)
+                : await provider.CreateFromIndexAsync(indexPath, providerOptions).ConfigureAwait(false);
         }
 
-        internal IItemRepositoryProvider ResolveProvider(string providerName)
+        internal IRepositoryProvider ResolveProvider(string providerName)
         {
             var resolvedProvider = ResolveProviderName(providerName);
 
@@ -156,7 +155,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
                 : providerName.Trim();
         }
 
-        private static void AddProvider(Dictionary<string, IItemRepositoryProvider> providerMap, IItemRepositoryProvider provider)
+        private static void AddProvider(Dictionary<string, IRepositoryProvider> providerMap, IRepositoryProvider provider)
         {
             if (provider == null || string.IsNullOrWhiteSpace(provider.Name))
                 return;
@@ -165,3 +164,5 @@ namespace Nevnet.Sitecore.Migration.Runtime
         }
     }
 }
+
+

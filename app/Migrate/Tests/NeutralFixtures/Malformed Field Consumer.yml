@@ -1,0 +1,9 @@
+---
+ID: "bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb"
+Parent: "00000000-0000-0000-0000-000000000000"
+Template: "fe5dd826-48c6-436d-b87a-7c4210c7413b"
+Path: /sitecore/content/Malformed/Field Consumer
+SharedFields:
+- ID: "aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa"
+  Hint: Problem Field
+  Value: Broken

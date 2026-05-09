@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Nevnet.Sitecore.Migration.Plugins;
 using Nevnet.Sitecore.Migration.Runtime;
-using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,7 +18,6 @@ namespace Nevnet.Sitecore.Migration.Cli
             args = NormalizeArguments(args);
 
             var services = new ServiceCollection()
-                .AddMigrationDefaults(FieldNormalizationSettingsLoader.Load())
                 .AddMigrationLogging()
                 .AddYamlMigrationProvider()
                 .AddMigrationRuntime();
@@ -27,25 +25,24 @@ namespace Nevnet.Sitecore.Migration.Cli
             using var serviceProvider = services.BuildServiceProvider();
 
             var runtime = serviceProvider.GetRequiredService<MigrationRuntime>();
-            var normalizationSettings = serviceProvider.GetRequiredService<FieldNormalizationSettings>();
-            var root = CreateRootCommand(runtime, normalizationSettings);
+            var root = CreateRootCommand(runtime);
             var parseResult = root.Parse(args.Length == 0 ? new[] { "--help" } : args);
 
             return await parseResult.InvokeAsync();
         }
 
-        private static RootCommand CreateRootCommand(MigrationRuntime runtime, FieldNormalizationSettings normalizationSettings)
+        private static RootCommand CreateRootCommand(MigrationRuntime runtime)
         {
             var root = new RootCommand("Sitecore migration utility.")
             {
-                CreateGenerateInstructionsCommand(runtime, normalizationSettings),
-                CreateBuildIndexCommand(runtime, normalizationSettings)
+                CreateGenerateInstructionsCommand(runtime),
+                CreateBuildIndexCommand(runtime)
             };
 
             return root;
         }
 
-        private static Command CreateGenerateInstructionsCommand(MigrationRuntime runtime, FieldNormalizationSettings normalizationSettings)
+        private static Command CreateGenerateInstructionsCommand(MigrationRuntime runtime)
         {
             var command = new Command("generate-instructions", "Generate migration NDJSON batches from the YAML source set.");
             command.Aliases.Add("generate");
@@ -128,8 +125,7 @@ namespace Nevnet.Sitecore.Migration.Cli
                     SourcePath = parseResult.GetValue(sourceOption),
                     TargetPath = targetPath,
                     ProviderName = providerName,
-                    TargetProviderName = targetProviderName,
-                    NormalizationSettings = normalizationSettings
+                    TargetProviderName = targetProviderName
                 });
 
                 var sourceIndexPath = parseResult.GetValue(indexOption);
@@ -163,8 +159,7 @@ namespace Nevnet.Sitecore.Migration.Cli
                         TargetPath = targetPath,
                         TargetIndexPath = targetIndexPath,
                         ProviderName = providerName,
-                        TargetProviderName = targetProviderName,
-                        NormalizationSettings = normalizationSettings
+                        TargetProviderName = targetProviderName
                     };
 
                     await session.GenerateInstructionsAsync(options, entryPoint.Configure).ConfigureAwait(false);
@@ -190,7 +185,7 @@ namespace Nevnet.Sitecore.Migration.Cli
             return sanitized + ".ndjson";
         }
 
-        private static IReadOnlyList<string> NormalizeEntryPoints(IEnumerable<string> entryPoints)
+        internal static IReadOnlyList<string> NormalizeEntryPoints(IEnumerable<string> entryPoints)
         {
             if (entryPoints == null)
                 return Array.Empty<string>();
@@ -213,7 +208,7 @@ namespace Nevnet.Sitecore.Migration.Cli
             return normalized;
         }
 
-        private static string[] NormalizeArguments(string[] args)
+        internal static string[] NormalizeArguments(string[] args)
         {
             if (args == null || args.Length == 0)
                 return Array.Empty<string>();
@@ -256,7 +251,7 @@ namespace Nevnet.Sitecore.Migration.Cli
             return !string.IsNullOrWhiteSpace(token) && token.StartsWith("-", StringComparison.Ordinal);
         }
 
-        private static Command CreateBuildIndexCommand(MigrationRuntime runtime, FieldNormalizationSettings normalizationSettings)
+        private static Command CreateBuildIndexCommand(MigrationRuntime runtime)
         {
             var command = new Command("build-index", "Build a protobuf lookup cache from the YAML source set.");
             command.Aliases.Add("build");
@@ -289,12 +284,13 @@ namespace Nevnet.Sitecore.Migration.Cli
                 if (string.IsNullOrWhiteSpace(outputPath))
                     outputPath = Path.Combine(Environment.CurrentDirectory, "source-index.pb");
 
+                var providerName = parseResult.GetValue(providerOption);
+
                 var options = new MigrationIndexOptions
                 {
                     SourcePath = parseResult.GetValue(sourceOption),
                     OutputPath = Path.GetFullPath(outputPath),
-                    ProviderName = parseResult.GetValue(providerOption),
-                    NormalizationSettings = normalizationSettings
+                    ProviderName = providerName
                 };
 
                 await runtime.BuildIndexAsync(options).ConfigureAwait(false);
@@ -304,3 +300,4 @@ namespace Nevnet.Sitecore.Migration.Cli
         }
     }
 }
+

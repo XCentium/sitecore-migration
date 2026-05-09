@@ -45,7 +45,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Added `app/Migrate/Tests` as a sample plugin-style assembly for attributed migration entry points.
 - Converted the active source contract to async all the way so future remote providers can share the same shape; the YAML provider now uses async file-stream reads and writes on `netstandard2.0`.
 - Multi-targeted the CLI and sample plugin projects for `net481;net8.0`.
-- Replaced the YAML-specific source factory with a provider-neutral `IItemRepositoryProvider` seam so the CLI can stay provider-agnostic.
+- Replaced the YAML-specific source factory with a provider-neutral `IRepositoryProvider` seam so the CLI can stay provider-agnostic.
 - Added source-driven target corpus support by item ID, with target metadata exposed as `c.TargetItem` through sync index lookup.
 - Split repository-backed fields from mutable update payloads: `IItemFields` / `ItemFieldSnapshot` are read-only field snapshots, and `FieldContainer` remains the mutable instruction payload.
 - Added sync and async fluent delegate overloads that can request preloaded source fields and target fields by parameter shape.
@@ -116,5 +116,6 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - The source-driven commands will default to `yaml` until another provider is implemented.
 - The future .NET 8 migration should preserve the split between the source-driven single-file CLI host, the separate restore host, and the referenceable core assembly/package.
 - The next-session framework decision should balance broad consumer compatibility against the host deployment simplification that comes from a modern .NET CLI.
+
 
 

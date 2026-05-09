@@ -1,5 +1,6 @@
 using ProtoBuf;
 using Nevnet.Sitecore.Migration.Sdk.Source;
+using Nevnet.Sitecore.Migration.Yaml;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -12,7 +13,7 @@ using Nevnet.Sitecore.Migration.Sdk.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Yaml.Source
 {
-    public sealed class YamlItemRepository : IIndexableItemRepository
+    public sealed class YamlRepository : IIndexableItemRepository
     {
         private static readonly Guid TemplateTemplateId = Guid.Parse("ab86861a-6030-46c5-b394-e8f99e8b87db");
         private readonly YamlSourceParser parser = new YamlSourceParser();
@@ -24,7 +25,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
         private readonly ConcurrentDictionary<Guid, Lazy<Task<string>>> fieldTypeNamesByFieldId = new ConcurrentDictionary<Guid, Lazy<Task<string>>>();
         private readonly FieldNormalizationSettings normalizationSettings;
 
-        private YamlItemRepository(string databaseName, string corpusRootPath, FieldNormalizationSettings normalizationSettings)
+        private YamlRepository(string databaseName, string corpusRootPath, FieldNormalizationSettings normalizationSettings)
         {
             DatabaseName = databaseName ?? string.Empty;
             CorpusRootPath = corpusRootPath ?? string.Empty;
@@ -37,7 +38,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 .ToArray();
         }
 
-        private YamlItemRepository(string databaseName, string corpusRootPath, string indexFilePath, IEnumerable<SourceIndexRecord> records, FieldNormalizationSettings normalizationSettings)
+        private YamlRepository(string databaseName, string corpusRootPath, string indexFilePath, IEnumerable<SourceIndexRecord> records, FieldNormalizationSettings normalizationSettings)
         {
             DatabaseName = databaseName ?? string.Empty;
             CorpusRootPath = corpusRootPath ?? string.Empty;
@@ -76,12 +77,12 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 .ToArray();
         }
 
-        public static async Task<YamlItemRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
+        public static async Task<YamlRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
             return await CreateAsync(rootPath, normalizationSettings, progress: null, cancellationToken).ConfigureAwait(false);
         }
 
-        internal static async Task<YamlItemRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings, Action<int, int> progress, CancellationToken cancellationToken = default)
+        internal static async Task<YamlRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings, Action<int, int> progress, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
@@ -92,7 +93,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return repository;
         }
 
-        public static async Task<YamlItemRepository> FromIndexAsync(string indexFilePath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
+        public static async Task<YamlRepository> FromIndexAsync(string indexFilePath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(indexFilePath))
                 throw new ArgumentException("An index file path is required.", nameof(indexFilePath));
@@ -130,7 +131,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 workflowStates.Add(workflowState);
             }
 
-            var repository = new YamlItemRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records, normalizationSettings);
+            var repository = new YamlRepository(header.DatabaseName, header.CorpusRootPath, normalizedIndexPath, records, normalizationSettings);
             repository.IndexWorkflowStates(workflowStates);
             return repository;
         }
@@ -607,7 +608,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return Path.GetFullPath(rooted);
         }
 
-        private static YamlItemRepository CreateFileSystemRepository(string rootPath, FieldNormalizationSettings normalizationSettings)
+        private static YamlRepository CreateFileSystemRepository(string rootPath, FieldNormalizationSettings normalizationSettings)
         {
             if (string.IsNullOrWhiteSpace(rootPath))
                 throw new ArgumentException("A source YAML root path is required.", nameof(rootPath));
@@ -616,7 +617,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             if (!Directory.Exists(normalizedRoot))
                 throw new DirectoryNotFoundException($"Source YAML root not found: {normalizedRoot}");
 
-            return new YamlItemRepository(string.Empty, normalizedRoot, normalizationSettings);
+            return new YamlRepository(string.Empty, normalizedRoot, normalizationSettings);
         }
 
         private static async Task<byte[]> ReadAllBytesAsync(string path, CancellationToken cancellationToken)

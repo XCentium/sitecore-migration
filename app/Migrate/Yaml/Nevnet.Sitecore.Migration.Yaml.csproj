@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.6" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
     <PackageReference Include="protobuf-net" Version="3.2.56" />
   </ItemGroup>
 
@@ -34,9 +35,12 @@
 
   <ItemGroup>
     <Compile Include="Source\SourceIndexState.cs" />
-    <Compile Include="Source\YamlItemRepositoryProvider.cs" />
+    <Compile Include="Source\YamlProvidersConfiguration.cs" />
+    <Compile Include="Source\FieldNormalizationSettings.cs" />
+    <Compile Include="Source\YamlRepositoryOptions.cs" />
+    <Compile Include="Source\YamlRepositoryProvider.cs" />
     <Compile Include="Source\YamlSourceParser.cs" />
-    <Compile Include="Source\YamlItemRepository.cs" />
+    <Compile Include="Source\YamlRepository.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 </Project>

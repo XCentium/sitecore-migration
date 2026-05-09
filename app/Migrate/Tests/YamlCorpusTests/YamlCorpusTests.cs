@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
+using Nevnet.Sitecore.Migration.Yaml;
 using Nevnet.Sitecore.Migration.Yaml.Source;
 using Xunit;
 
@@ -76,7 +77,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
                 .ToArray();
 
             var settings = new FieldNormalizationSettings(new[] { "tree list" }, seededFieldIds);
-            var repository = await YamlItemRepository.CreateAsync(FixtureRoot(), settings);
+            var repository = await YamlRepository.CreateAsync(FixtureRoot(), settings);
             var fields = await repository.GetFieldsAsync(
                 Guid.Parse("12c33f3f-86c5-43a5-aeb4-5598cec45116"),
                 new StubPathContext());
@@ -89,7 +90,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         [Fact]
         public async Task TreeListExFixtureNormalizesLineBreaksToPipes()
         {
-            var repository = await YamlItemRepository.CreateAsync(
+            var repository = await YamlRepository.CreateAsync(
                 FixtureRoot(),
                 new FieldNormalizationSettings(new[] { "TreeListEx" }, Array.Empty<Guid>()));
 
@@ -103,7 +104,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         [Fact]
         public async Task ParentAndChildItemsResolveEachOther()
         {
-            var repository = await YamlItemRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
+            var repository = await YamlRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
 
             var context = new StubPathContext();
 
@@ -125,7 +126,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
 
         private static string FixtureRoot()
         {
-            return Path.Combine(AppContext.BaseDirectory, "TestFixtures");
+            return Path.Combine(AppContext.BaseDirectory, "NeutralFixtures");
         }
 
         private static string FixtureFile(params string[] parts)

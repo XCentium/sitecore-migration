@@ -1,0 +1,8 @@
+---
+ID: "dddddddd-4444-4444-4444-dddddddddddd"
+Parent: "00000000-0000-0000-0000-000000000000"
+Template: "fe5dd826-48c6-436d-b87a-7c4210c7413b"
+Path: /sitecore/content/Malformed/Missing Field Id
+SharedFields:
+- Hint: Title
+  Value: Broken

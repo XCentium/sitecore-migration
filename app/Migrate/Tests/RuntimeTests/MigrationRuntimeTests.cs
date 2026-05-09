@@ -11,6 +11,7 @@ using Nevnet.Sitecore.Migration.Runtime;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Plugins;
 using Nevnet.Sitecore.Migration.Sdk.Source;
+using Nevnet.Sitecore.Migration.Yaml;
 using Xunit;
 
 namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
@@ -247,9 +248,9 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         public async Task DefaultYamlProviderEmitsIndexProgressLogs()
         {
             var messages = new List<string>();
-            var runtime = new MigrationRuntime(new CapturingLogger(messages), new IItemRepositoryProvider[]
+            var runtime = new MigrationRuntime(new CapturingLogger(messages), new IRepositoryProvider[]
             {
-                new Nevnet.Sitecore.Migration.Yaml.YamlItemRepositoryProvider(new CapturingLogger(messages))
+                new Nevnet.Sitecore.Migration.Yaml.YamlRepositoryProvider(new CapturingLogger(messages))
             });
             var outputPath = CreateTempPath(".ndjson");
 
@@ -329,11 +330,11 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         {
             var resolved = await MigrationPluginInvoker.ResolveManyAsync(
                 Assembly.GetExecutingAssembly().Location,
-                new[] { "runtime.sample", "MgicContent" });
+                new[] { "runtime.sample", "tests.content" });
 
             Assert.Equal(2, resolved.Count);
             Assert.Equal("runtime.sample", resolved[0].Name);
-            Assert.Equal("MgicContent", resolved[1].Name);
+            Assert.Equal("tests.content", resolved[1].Name);
             Assert.NotNull(resolved[0].Configure);
             Assert.NotNull(resolved[1].Configure);
         }
@@ -345,7 +346,7 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
 
         private static string FixtureRoot()
         {
-            return Path.Combine(AppContext.BaseDirectory, "TestFixtures");
+            return Path.Combine(AppContext.BaseDirectory, "NeutralFixtures");
         }
 
         private static void TryDelete(string path)
@@ -358,7 +359,7 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         }
     }
 
-    internal sealed class FakeItemRepositoryProvider : IItemRepositoryProvider
+    internal sealed class FakeItemRepositoryProvider : IRepositoryProvider
     {
         public FakeItemRepositoryProvider(string name)
         {
@@ -366,28 +367,34 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         }
 
         public string Name { get; }
-        public IItemRepository SourceRepository { get; set; }
-        public IItemRepository TargetRepository { get; set; }
-        public IIndexableItemRepository IndexableRepository { get; set; }
-        public int CreateAsyncCalls { get; private set; }
-        public int CreateIndexableAsyncCalls { get; private set; }
-        public int CreateFromIndexAsyncCalls { get; private set; }
+            public IItemRepository SourceRepository { get; set; }
+            public IItemRepository TargetRepository { get; set; }
+            public IIndexableItemRepository IndexableRepository { get; set; }
+            public int CreateAsyncCalls { get; private set; }
+            public int CreateIndexableAsyncCalls { get; private set; }
+            public int CreateFromIndexAsyncCalls { get; private set; }
+            public object LastCreateAsyncOptions { get; private set; }
+            public object LastCreateIndexableOptions { get; private set; }
+            public object LastCreateFromIndexOptions { get; private set; }
 
-        public Task<IItemRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, System.Threading.CancellationToken cancellationToken = default)
+        public Task<IItemRepository> CreateAsync(string rootPath, object options = null, System.Threading.CancellationToken cancellationToken = default)
         {
             CreateAsyncCalls++;
+            LastCreateAsyncOptions = options;
             return Task.FromResult(SourceRepository);
         }
 
-        public Task<IIndexableItemRepository> CreateIndexableAsync(string rootPath, System.Threading.CancellationToken cancellationToken = default)
+        public Task<IIndexableItemRepository> CreateIndexableAsync(string rootPath, object options = null, System.Threading.CancellationToken cancellationToken = default)
         {
             CreateIndexableAsyncCalls++;
+            LastCreateIndexableOptions = options;
             return Task.FromResult(IndexableRepository ?? (IIndexableItemRepository)SourceRepository);
         }
 
-        public Task<IItemRepository> CreateFromIndexAsync(string indexFilePath, FieldNormalizationSettings normalizationSettings = null, System.Threading.CancellationToken cancellationToken = default)
+        public Task<IItemRepository> CreateFromIndexAsync(string indexFilePath, object options = null, System.Threading.CancellationToken cancellationToken = default)
         {
             CreateFromIndexAsyncCalls++;
+            LastCreateFromIndexOptions = options;
             return Task.FromResult(TargetRepository ?? SourceRepository);
         }
     }
@@ -437,3 +444,5 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         }
     }
 }
+
+

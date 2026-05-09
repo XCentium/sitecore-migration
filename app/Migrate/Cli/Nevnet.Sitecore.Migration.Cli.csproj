@@ -35,7 +35,6 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="FieldNormalizationSettingsLoader.cs" />
     <Compile Include="ServiceCollectionExtensions.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

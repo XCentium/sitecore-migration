@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Source;
+using Nevnet.Sitecore.Migration.Yaml;
 using Nevnet.Sitecore.Migration.Yaml.Source;
 using Xunit;
 
@@ -14,7 +15,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         {
             var missingRoot = Path.Combine(FixtureRoot(), "does-not-exist");
 
-            await Assert.ThrowsAsync<DirectoryNotFoundException>(() => YamlItemRepository.CreateAsync(missingRoot, FieldNormalizationSettings.Empty));
+            await Assert.ThrowsAsync<DirectoryNotFoundException>(() => YamlRepository.CreateAsync(missingRoot, FieldNormalizationSettings.Empty));
         }
 
         [Fact]
@@ -22,13 +23,13 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         {
             var missingIndex = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".bin");
 
-            await Assert.ThrowsAsync<FileNotFoundException>(() => YamlItemRepository.FromIndexAsync(missingIndex, FieldNormalizationSettings.Empty));
+            await Assert.ThrowsAsync<FileNotFoundException>(() => YamlRepository.FromIndexAsync(missingIndex, FieldNormalizationSettings.Empty));
         }
 
         [Fact]
         public async Task MissingFieldIdThrowsWhenLoadingFields()
         {
-            var repository = await YamlItemRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
+            var repository = await YamlRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 repository.GetFieldsAsync(
@@ -41,7 +42,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         [Fact]
         public async Task MissingFieldTypeThrowsWhenLoadingFields()
         {
-            var repository = await YamlItemRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
+            var repository = await YamlRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 repository.GetFieldsAsync(
@@ -54,7 +55,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         [Fact]
         public async Task UnversionedBlobFieldThrowsWhenLoadingFields()
         {
-            var repository = await YamlItemRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
+            var repository = await YamlRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 repository.GetFieldsAsync(
@@ -66,7 +67,7 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
 
         private static string FixtureRoot()
         {
-            return Path.Combine(AppContext.BaseDirectory, "TestFixtures");
+            return Path.Combine(AppContext.BaseDirectory, "NeutralFixtures");
         }
 
         private sealed class StubPathContext : IPathContext

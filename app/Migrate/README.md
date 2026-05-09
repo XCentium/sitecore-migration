@@ -31,18 +31,18 @@ Direct host usage from LINQPad or another script host:
 using Microsoft.Extensions.Logging;
 using Nevnet.Sitecore.Migration.Runtime;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
-using Nevnet.Sitecore.Migration.Yaml;
 using Nevnet.Sitecore.Migration.Sdk.Source;
+using Nevnet.Sitecore.Migration.Yaml;
 
 using var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
 var runtimeLogger = loggerFactory.CreateLogger<MigrationRuntime>();
-var yamlLogger = loggerFactory.CreateLogger<YamlItemRepositoryProvider>();
+var yamlLogger = loggerFactory.CreateLogger<YamlRepositoryProvider>();
 
 var runtime = new MigrationRuntime(
     runtimeLogger,
-    new IItemRepositoryProvider[]
+    new IRepositoryProvider[]
     {
-        new YamlItemRepositoryProvider(yamlLogger)
+        new YamlRepositoryProvider(yamlLogger)
     });
 
 var session = runtime.CreateSession(new MigrationSessionOptions
@@ -65,13 +65,15 @@ await session.GenerateInstructionsAsync(
     });
 ```
 
-`BuildSourceIndexAsync()` keeps the index in memory by default. Pass an output path if you also want it written to disk, then reuse the cached repository for multiple generate runs. `GenerateInstructionsAsync()` on a session expects the required repositories to have been loaded first. If you want runtime logging in a host script, reference `Microsoft.Extensions.Logging.Abstractions` and pass an `ILogger` into `MigrationRuntime`. You can use the same logger for runtime and YAML provider, or provide a separate `YamlItemRepositoryProvider` logger as shown above.
+`BuildSourceIndexAsync()` keeps the index in memory by default. Pass an output path if you also want it written to disk, then reuse the cached repository for multiple generate runs. `GenerateInstructionsAsync()` on a session expects the required repositories to have been loaded first. If you want runtime logging in a host script, reference `Microsoft.Extensions.Logging.Abstractions` and pass an `ILogger` into `MigrationRuntime`. You can use the same logger for runtime and YAML provider, or provide a separate `YamlRepositoryProvider` logger as shown above.
+
+`YamlRepositoryProvider` loads its own YAML settings from `App.config` when no `YamlRepositoryOptions` are supplied. Register the top-level `<providers>` section in `<configSections>` and keep the YAML provider settings under `<providers><provider name="yaml">...`. If you want to override settings in code, pass a `YamlRepositoryOptions` instance directly to the provider constructor; the runtime/session DTOs no longer carry provider-specific options.
 
 Notes:
 - `generate-instructions` and `build-index` both require an explicit `--source` path.
 - `generate-instructions` defaults `--output-folder` to the current working directory and requires at least one `--entry-point`. You can repeat `--entry-point` or pass a comma-delimited list in a single argument, including spaces after commas.
 - `build-index` defaults `--output` to `source-index.pb` in the current working directory.
-- `--provider` defaults to `yaml`. The CLI resolves a provider-neutral source adapter by name, so the host stays agnostic even as more backends are added.
+- `--provider` defaults to `yaml`. The YAML provider loads its own configuration from `App.config` when no explicit options are supplied.
 - `--plugin-assembly` and `--entry-point` let you load a custom generator method from a referenced DLL. `--entry-point` is required. If you omit `--plugin-assembly`, the CLI first checks already-loaded AppDomain assemblies and then scans a local `plugins` folder for attributed entry points. Plugin methods configure `IMigrationBuilder`; the runtime owns execution.
 - `MigrationGenerationOptions` and `MigrationIndexOptions` are the host-friendly entry points for direct runtime use.
 - `generate-instructions --index` hydrates lookups from a protobuf cache instead of scanning YAML first.
@@ -111,7 +113,7 @@ Example plugin invocation:
 
 ```text
 Migrate.exe generate-instructions --source ..\..\..\items --provider yaml --plugin-assembly .\Tests\bin\Debug\net8.0\Nevnet.Sitecore.Migration.Tests.dll --entry-point tests.sample
-Migrate.exe generate-instructions --source ..\..\..\items --output-folder migration-output --provider yaml --plugin-assembly .\Tests\bin\Debug\net8.0\Nevnet.Sitecore.Migration.Tests.dll --entry-point MgicContent,MgicLayout
+Migrate.exe generate-instructions --source ..\..\..\items --output-folder migration-output --provider yaml --plugin-assembly .\Tests\bin\Debug\net8.0\Nevnet.Sitecore.Migration.Tests.dll --entry-point tests.content,tests.layout
 ```
 
 If you omit `--entry-point`, the CLI will fail. Batch generation always requires at least one entry point. Repeat `--entry-point` or use a comma-delimited list to generate multiple files in one run. Each output file is named from the resolved migration entry name.
@@ -159,3 +161,4 @@ Visual Studio publish profiles are checked in under `Cli\Properties\PublishProfi
 
 - Validate `net8.0` single-file publish and trimming only after plugin loading has stabilized.
 - Keep `Nevnet.Sitecore.Migration.Sdk` as the only plugin-facing reference surface.
+

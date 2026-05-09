@@ -24,8 +24,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
             {
                 SourcePath = sessionOptions.SourcePath,
                 OutputPath = outputPath,
-                ProviderName = sessionOptions.ProviderName,
-                NormalizationSettings = sessionOptions.NormalizationSettings
+                ProviderName = sessionOptions.ProviderName
             }).ConfigureAwait(false);
 
             return sourceRepository as IIndexableItemRepository;
@@ -36,8 +35,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
             sourceRepository = await runtime.LoadIndexAsync(new MigrationIndexOptions
             {
                 IndexPath = indexPath,
-                ProviderName = sessionOptions.ProviderName,
-                NormalizationSettings = sessionOptions.NormalizationSettings
+                ProviderName = sessionOptions.ProviderName
             }).ConfigureAwait(false);
 
             return sourceRepository;
@@ -49,8 +47,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
             {
                 SourcePath = sessionOptions.TargetPath,
                 OutputPath = outputPath,
-                ProviderName = ResolveTargetProviderName(),
-                NormalizationSettings = sessionOptions.NormalizationSettings
+                ProviderName = ResolveTargetProviderName()
             }).ConfigureAwait(false);
 
             return targetRepository as IIndexableItemRepository;
@@ -61,8 +58,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
             targetRepository = await runtime.LoadIndexAsync(new MigrationIndexOptions
             {
                 IndexPath = indexPath,
-                ProviderName = ResolveTargetProviderName(),
-                NormalizationSettings = sessionOptions.NormalizationSettings
+                ProviderName = ResolveTargetProviderName()
             }).ConfigureAwait(false);
 
             return targetRepository;
@@ -107,9 +103,6 @@ namespace Nevnet.Sitecore.Migration.Runtime
 
             if (string.IsNullOrWhiteSpace(merged.TargetProviderName))
                 merged.TargetProviderName = sessionOptions.TargetProviderName;
-
-            if (merged.NormalizationSettings == null)
-                merged.NormalizationSettings = sessionOptions.NormalizationSettings;
 
             return merged;
         }
@@ -156,3 +149,5 @@ namespace Nevnet.Sitecore.Migration.Runtime
         }
     }
 }
+
+

@@ -1,0 +1,97 @@
+---
+ID: "f1aba510-cd6a-42ab-8aec-708f28b5cce9"
+Parent: "ca57d1ca-2321-4dc7-8258-34cc3338d4af"
+Template: "fe29b67e-aa5e-4974-b0b9-ece1b7ec0069"
+Path: /sitecore/content/EXAMPLE/EXAMPLE/Home/underwriting/Data/More Resources/Page
+SharedFields:
+- ID: "06d5295c-ed2f-4a54-9bf2-26228d113318"
+  Hint: __Icon
+  Value: Office/32x32/window.png
+- ID: "1172f251-dad4-4efb-a329-0c63500e4f1e"
+  Hint: __Masters
+  Value: |
+    {CA34D2B2-AF39-4FAB-98C7-D516521C0EA8}
+    {C14B6289-8AC2-439C-9E5B-40DE9F820C3F}
+- ID: "a4f985d9-98b3-4b52-aaaf-4344f6e747c6"
+  Hint: __Workflow
+  Value: "{6655227C-9ED3-4284-B82E-AA9D632219FE}"
+- ID: "ba3f86a2-4a1c-4d78-b63d-91c2779c1b5e"
+  Hint: __Sortorder
+  Value: 0
+- ID: "ca9b9f52-4fb0-4f87-a79f-24dea62cda65"
+  Hint: __Default workflow
+  Value: "{6655227C-9ED3-4284-B82E-AA9D632219FE}"
+- ID: "db51d4e9-c24d-4670-af0e-62c8aa08e2b6"
+  Hint: LocalData
+  Value: "{0D760033-1721-4E77-B51E-21EDA39765C0}"
+- ID: "f6d8a61c-2f84-4401-bd24-52d2068172bc"
+  Hint: __Originator
+  Value: "{C8214FFE-1BDC-4AD4-A367-2256A89EC44C}"
+Languages:
+- Language: en
+  Versions:
+  - Version: 1
+    Fields:
+    - ID: "001dd393-96c5-490b-924a-b0f25cd9efd8"
+      Hint: __Lock
+      Value: <r />
+    - ID: "04bf00db-f5fb-41f7-8ab7-22408372a981"
+      Hint: __Final Renderings
+      Value: |
+        <r xmlns:p="p" xmlns:s="s"
+          p:p="1">
+          <d
+            id="{FE5D7FDF-89C0-4D99-9AA3-B5FBD009C9F3}">
+            <r
+              uid="{9EF50A76-74AC-4CB7-9BB2-0AA07213CBC8}"
+              p:before="*"
+              s:cnd=""
+              s:ds="page:/Data/Hero"
+              s:id="{BEE7C32A-C356-42F9-B5AE-15396832CC3F}"
+              s:par="Reset Caching Options&amp;Component Css&amp;Banner Type&amp;Alternate Background Image&amp;RenderingIdentifier&amp;Styles&amp;GridParameters&amp;FieldNames&amp;DynamicPlaceholderId=1"
+              s:ph="jss-main"
+              s:ccb="Clear on publish" />
+            <r
+              uid="{AB260D5C-CEE7-433E-843F-DBDEFC9296F3}"
+              p:after="*[1=2]"
+              s:cnd=""
+              s:ds=""
+              s:id="{C3E074A4-2AB8-4B98-A9D3-B1D2E2F10C4A}"
+              s:par="BreadcrumbRoot&amp;Separator=%3E&amp;IsNavigation&amp;Filter&amp;Reset Caching Options&amp;FieldNames&amp;Styles&amp;RenderingIdentifier&amp;DynamicPlaceholderId=2"
+              s:ph="jss-main"
+              s:ccb="Clear on publish" />
+          </d>
+        </r>
+    - ID: "22174af4-3533-4e1e-83a7-c697aa7ae13b"
+      Hint: Title
+      Value: Page
+    - ID: "25bed78c-4957-4165-998a-ca1b52f67497"
+      Hint: __Created
+      Value: 20210517T013938Z
+    - ID: "3e431de1-525e-47a3-b6b0-1ccbec3a8c98"
+      Hint: __Workflow state
+      Value: "{9B3BDC92-EEF9-44ED-BBF0-226C7025DBAE}"
+    - ID: "4e0720e9-9d50-4ddc-87cf-ecd65e8e94c8"
+      Hint: NavigationTitle
+      Value: Page
+    - ID: "52807595-0f8f-4b20-8d2a-cb71d28c6103"
+      Hint: __Owner
+      Value: |
+        sitecore\jmunroe
+    - ID: "5dd74568-4d4b-44c1-b513-0af5f4cda34f"
+      Hint: __Created by
+      Value: |
+        sitecore\jmunroe
+    - ID: "8cdc337e-a112-42fb-bbb4-4143751e123f"
+      Hint: __Revision
+      Value: "7079e315-afad-4900-9acd-0ec2a70c24df"
+    - ID: "af59fbd1-ab45-415a-b133-80661b3fb70d"
+      Hint: Search Title
+      Value: Page
+    - ID: "badd9cf9-53e0-4d0c-bcc0-2d784c282f6a"
+      Hint: __Updated by
+      Value: |
+        sitecore\admin_alexis
+    - ID: "d9cf14b1-fa16-4ba6-9288-e8a174d4d522"
+      Hint: __Updated
+      Value: 20230814T215056Z

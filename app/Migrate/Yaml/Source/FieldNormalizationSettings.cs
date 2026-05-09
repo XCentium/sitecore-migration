@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Nevnet.Sitecore.Migration.Sdk.Source
+namespace Nevnet.Sitecore.Migration.Yaml
 {
     public sealed class FieldNormalizationSettings
     {

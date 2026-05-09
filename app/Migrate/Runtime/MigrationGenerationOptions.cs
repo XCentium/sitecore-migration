@@ -13,6 +13,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
         public IItemRepository TargetRepository { get; set; }
         public string ProviderName { get; set; } = "yaml";
         public string TargetProviderName { get; set; }
-        public FieldNormalizationSettings NormalizationSettings { get; set; } = FieldNormalizationSettings.Empty;
     }
 }
+
+

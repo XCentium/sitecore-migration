@@ -33,13 +33,14 @@
     <Compile Include="Source\IItem.cs" />
     <Compile Include="Source\IItemFields.cs" />
     <Compile Include="Source\IItemRepository.cs" />
-    <Compile Include="Source\IItemRepositoryProvider.cs" />
+    <Compile Include="Source\IRepositoryProvider.cs" />
     <Compile Include="Source\ItemFieldSnapshot.cs" />
     <Compile Include="Source\ResolvedItem.cs" />
     <Compile Include="Source\ScopeKind.cs" />
-    <Compile Include="Source\FieldNormalizationSettings.cs" />
     <Compile Include="Source\ItemData.cs" />
     <Compile Include="Source\ItemExtensions.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 </Project>
+
+
