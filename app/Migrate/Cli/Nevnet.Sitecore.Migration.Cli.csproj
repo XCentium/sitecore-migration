@@ -22,24 +22,25 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.6" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.6" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.6" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.6" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.6" />
     <PackageReference Include="System.CommandLine" Version="2.0.6" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj" />
+    <ProjectReference Include="..\Core\Nevnet.Sitecore.Migration.csproj" />
     <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
-    <ProjectReference Include="..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <Compile Include="ServiceCollectionExtensions.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net481'">
-    <None Include="App.config" />
+  <ItemGroup>
+    <None Include="appsettings.json.example" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

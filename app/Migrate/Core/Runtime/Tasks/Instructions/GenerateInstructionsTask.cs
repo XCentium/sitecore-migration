@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using Nevnet.Sitecore.Migration.Instructions;
+using Nevnet.Sitecore.Migration.Runtime.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 using System;
@@ -10,7 +10,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
-namespace Nevnet.Sitecore.Migration.Tasks
+namespace Nevnet.Sitecore.Migration.Runtime.Tasks
 {
     public sealed class GenerateInstructionsTask
     {

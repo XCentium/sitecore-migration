@@ -5,14 +5,14 @@ using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 
-namespace Nevnet.Sitecore.Migration.Instructions
+namespace Nevnet.Sitecore.Migration.Runtime.Instructions
 {
     internal sealed class PathContext : IPathContext
     {
         private readonly IItemRepository sourceRepository;
         private readonly IItemRepository targetRepository;
-        private readonly Dictionary<Guid, ItemFieldSnapshot> sourceFieldCache = new Dictionary<Guid, ItemFieldSnapshot>();
-        private readonly Dictionary<Guid, ItemFieldSnapshot> targetFieldCache = new Dictionary<Guid, ItemFieldSnapshot>();
+        private readonly Dictionary<Guid, ItemFieldSnapshot> sourceFieldCache = new();
+        private readonly Dictionary<Guid, ItemFieldSnapshot> targetFieldCache = new();
         private IItem sourceItem;
         private IItem targetItem;
         private Guid? resolvedTargetSourceId;
@@ -61,6 +61,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
                 var targetData = targetRepository.GetById(SourceItem.Id);
                 targetItem = ResolvedItem.FromTargetData(targetRepository, this, targetData, GetTargetFieldsAsync);
                 resolvedTargetSourceId = SourceItem.Id;
+
                 return targetItem;
             }
         }
@@ -123,6 +124,7 @@ namespace Nevnet.Sitecore.Migration.Instructions
             var fields = await loader().ConfigureAwait(false) ?? ItemFieldSnapshot.Empty;
             if (EnableFieldCache)
                 cache[id] = fields;
+
             return fields;
         }
     }

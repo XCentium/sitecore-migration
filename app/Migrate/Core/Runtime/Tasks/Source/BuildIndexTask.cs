@@ -4,7 +4,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 
-namespace Nevnet.Sitecore.Migration.Tasks
+namespace Nevnet.Sitecore.Migration.Runtime.Tasks
 {
     public sealed class BuildIndexTask
     {

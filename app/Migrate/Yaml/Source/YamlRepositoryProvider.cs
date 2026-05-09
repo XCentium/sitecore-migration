@@ -15,7 +15,7 @@ namespace Nevnet.Sitecore.Migration.Yaml
         public YamlRepositoryProvider(ILogger logger = null, YamlRepositoryOptions options = null)
         {
             this.logger = logger;
-            configuredOptions = options ?? YamlRepositoryOptions.LoadFromConfiguration();
+            configuredOptions = options ?? new YamlRepositoryOptions();
         }
 
         public string Name => "yaml";
@@ -42,14 +42,14 @@ namespace Nevnet.Sitecore.Migration.Yaml
                 return ResolveNormalizationSettings();
 
             if (options is YamlRepositoryOptions yamlOptions)
-                return yamlOptions.FieldNormalizationSettings ?? FieldNormalizationSettings.Empty;
+                return yamlOptions.ToFieldNormalizationSettings();
 
             throw new ArgumentException("YamlRepositoryProvider requires YamlRepositoryOptions.", nameof(options));
         }
 
         private FieldNormalizationSettings ResolveNormalizationSettings()
         {
-            return configuredOptions?.FieldNormalizationSettings ?? FieldNormalizationSettings.Empty;
+            return configuredOptions?.ToFieldNormalizationSettings() ?? FieldNormalizationSettings.Empty;
         }
 
         private void LogIndexProgress(int processed, int total)

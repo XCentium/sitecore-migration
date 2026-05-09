@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 
-namespace Nevnet.Sitecore.Migration.Instructions
+namespace Nevnet.Sitecore.Migration.Runtime.Instructions
 {
     internal sealed class RootBuilder : IRootStage, IAfterScope, IWhenStage, IThenStage
     {

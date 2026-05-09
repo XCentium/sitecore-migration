@@ -102,6 +102,25 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
         }
 
         [Fact]
+        public async Task YamlRepositoryProvider_UsesExplicitOptions()
+        {
+            var provider = new YamlRepositoryProvider(options: new YamlRepositoryOptions
+            {
+                FieldNormalization = new FieldNormalizationOptions
+                {
+                    PipeDelimitedFieldTypes = new[] { "TreeListEx" }
+                }
+            });
+
+            var repository = await provider.CreateAsync(FixtureRoot());
+            var fields = await repository.GetFieldsAsync(
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                new StubPathContext());
+
+            Assert.Equal("{60D73634-20C1-46B6-B654-897C5EC26ED3}|{2C3C7DA6-57E7-4612-8C52-80E368906256}", fields.GetShared("Tree List Ex"));
+        }
+
+        [Fact]
         public async Task ParentAndChildItemsResolveEachOther()
         {
             var repository = await YamlRepository.CreateAsync(FixtureRoot(), FieldNormalizationSettings.Empty);

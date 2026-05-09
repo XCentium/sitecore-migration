@@ -1,5 +1,5 @@
 using System;
-using Nevnet.Sitecore.Migration.Instructions;
+using Nevnet.Sitecore.Migration.Runtime.Instructions;
 using Xunit;
 
 namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
-using Nevnet.Sitecore.Migration.Tasks;
+using Nevnet.Sitecore.Migration.Runtime.Tasks;
 using Nevnet.Sitecore.Migration.Yaml;
 using System;
 using System.Collections.Generic;
@@ -65,8 +65,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
             var sourceRepository = options.SourceRepository ?? await CreateRepositoryAsync(
                 options.ProviderName,
                 options.SourcePath,
-                options.IndexPath,
-                null).ConfigureAwait(false);
+                options.IndexPath).ConfigureAwait(false);
 
             IItemRepository targetRepository = null;
             if (options.TargetRepository != null)
@@ -81,8 +80,7 @@ namespace Nevnet.Sitecore.Migration.Runtime
                 targetRepository = await CreateRepositoryAsync(
                     targetProviderName,
                     options.TargetPath,
-                    options.TargetIndexPath,
-                    null).ConfigureAwait(false);
+                    options.TargetIndexPath).ConfigureAwait(false);
             }
 
             var task = new GenerateInstructionsTask(logger);
@@ -130,12 +128,12 @@ namespace Nevnet.Sitecore.Migration.Runtime
                 throw new ArgumentException(message, parameterName);
         }
 
-        internal async Task<IItemRepository> CreateRepositoryAsync(string providerName, string sourcePath, string indexPath, object providerOptions)
+        internal async Task<IItemRepository> CreateRepositoryAsync(string providerName, string sourcePath, string indexPath)
         {
             var provider = ResolveProvider(providerName);
             return string.IsNullOrWhiteSpace(indexPath)
-                ? await provider.CreateAsync(sourcePath, providerOptions).ConfigureAwait(false)
-                : await provider.CreateFromIndexAsync(indexPath, providerOptions).ConfigureAwait(false);
+                ? await provider.CreateAsync(sourcePath).ConfigureAwait(false)
+                : await provider.CreateFromIndexAsync(indexPath).ConfigureAwait(false);
         }
 
         internal IRepositoryProvider ResolveProvider(string providerName)

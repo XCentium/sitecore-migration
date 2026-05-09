@@ -4,12 +4,12 @@
 
 It currently ships with a CLI host and a reusable runtime API:
 - `Migrate.exe` supports `generate-instructions` and `build-index`.
-- `Nevnet.Sitecore.Migration.Runtime` can be referenced directly from LINQPad or another C# host.
+- `Nevnet.Sitecore.Migration` contains the shared host-facing API and the lower-level execution engine in separate namespaces.
 
 Current shipping state:
 - The CLI host builds for `net481` and `net8.0`.
 - Plugin authors reference `Nevnet.Sitecore.Migration.Sdk` from the `Sdk` project.
-- The runtime implementation lives in `Nevnet.Sitecore.Migration.Runtime` and is bundled into the CLI publish output.
+- Host orchestration lives in the `Nevnet.Sitecore.Migration.Hosting` namespace; execution lives in `Nevnet.Sitecore.Migration.Runtime`.
 
 The CLI tool is command-line driven. There is no interactive menu.
 
@@ -25,16 +25,102 @@ Short aliases by command:
 - `generate-instructions`: `--source` / `-s`, `--output-folder` / `-o`, `--index` / `-i`, `--target` / `-t`, `--target-index` / `-ti`, `--provider` / `-p`, `--target-provider` / `-tp`, `--plugin-assembly` / `-a`, `--entry-point` / `-e`
 - `build-index`: `--source` / `-s`, `--output` / `-o`, `--provider` / `-p`
 
+The YAML provider has built-in field-normalization defaults. To override them from the CLI, create `Cli/appsettings.json` using `Cli/appsettings.json.example` as a template:
+
+```json
+{
+  "Providers": {
+    "Yaml": {
+      "FieldNormalization": {
+        "PipeDelimitedFieldTypes": [ "Checklist", "TreelistEx" ],
+        "SeededFieldIds": [ "{12C33F3F-86C5-43A5-AEB4-5598CEC45116}" ]
+      }
+    }
+  }
+}
+```
+
 Direct host usage from LINQPad or another script host:
 
 ```csharp
 using Microsoft.Extensions.Logging;
+using Nevnet.Sitecore.Migration.Hosting;
 using Nevnet.Sitecore.Migration.Runtime;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 using Nevnet.Sitecore.Migration.Yaml;
 
 using var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+
+using var app = MigrationApp.Create(options =>
+{
+    options.LoggerFactory = loggerFactory;
+    options.ConfigureServices = services => services.AddYamlMigrationProvider(new YamlRepositoryOptions
+    {
+        FieldNormalization = new FieldNormalizationOptions
+        {
+            PipeDelimitedFieldTypes = new[] { "Checklist", "TreelistEx" },
+            SeededFieldIds = new[] { "{12C33F3F-86C5-43A5-AEB4-5598CEC45116}" }
+        }
+    });
+});
+
+await app.GenerateBatchAsync(
+    new MigrationBatchOptions
+    {
+        SourcePath = @"D:\migration\items",
+        OutputFolder = @"D:\migration\output"
+    },
+    new[]
+    {
+        MigrationBatchEntry.Create("content", builder =>
+        {
+            builder.Path("/sitecore/content")
+                .RootAndDescendants()
+                .CreateItem();
+        })
+    });
+```
+
+LINQPad can also bind the same JSON provider settings as the CLI without creating a full Generic Host:
+
+```csharp
+using Microsoft.Extensions.Logging;
+using Nevnet.Sitecore.Migration.Hosting;
+
+using var loggerFactory = LoggerFactory.Create(builder => builder.AddConsole());
+
+using var app = MigrationApp.CreateFromJson(
+    @"D:\migration\appsettings.json",
+    loggerFactory);
+```
+
+For manual index reuse, drop down to a session from the same app:
+
+```csharp
+var session = app.CreateSession(new MigrationSessionOptions
+{
+    SourcePath = @"D:\migration\items"
+});
+
+await session.BuildSourceIndexAsync();
+
+await session.GenerateInstructionsAsync(
+    new MigrationGenerationOptions
+    {
+        OutputPath = @"D:\migration\output\content.ndjson"
+    },
+    builder =>
+    {
+        builder.Path("/sitecore/content")
+            .RootAndDescendants()
+            .CreateItem();
+    });
+```
+
+If you want to work directly at the runtime/provider level, construct `MigrationRuntime` yourself:
+
+```csharp
 var runtimeLogger = loggerFactory.CreateLogger<MigrationRuntime>();
 var yamlLogger = loggerFactory.CreateLogger<YamlRepositoryProvider>();
 
@@ -42,7 +128,16 @@ var runtime = new MigrationRuntime(
     runtimeLogger,
     new IRepositoryProvider[]
     {
-        new YamlRepositoryProvider(yamlLogger)
+        new YamlRepositoryProvider(
+            yamlLogger,
+            new YamlRepositoryOptions
+            {
+                FieldNormalization = new FieldNormalizationOptions
+                {
+                    PipeDelimitedFieldTypes = new[] { "Checklist", "TreelistEx" },
+                    SeededFieldIds = new[] { "{12C33F3F-86C5-43A5-AEB4-5598CEC45116}" }
+                }
+            })
     });
 
 var session = runtime.CreateSession(new MigrationSessionOptions
@@ -67,15 +162,15 @@ await session.GenerateInstructionsAsync(
 
 `BuildSourceIndexAsync()` keeps the index in memory by default. Pass an output path if you also want it written to disk, then reuse the cached repository for multiple generate runs. `GenerateInstructionsAsync()` on a session expects the required repositories to have been loaded first. If you want runtime logging in a host script, reference `Microsoft.Extensions.Logging.Abstractions` and pass an `ILogger` into `MigrationRuntime`. You can use the same logger for runtime and YAML provider, or provide a separate `YamlRepositoryProvider` logger as shown above.
 
-`YamlRepositoryProvider` loads its own YAML settings from `App.config` when no `YamlRepositoryOptions` are supplied. Register the top-level `<providers>` section in `<configSections>` and keep the YAML provider settings under `<providers><provider name="yaml">...`. If you want to override settings in code, pass a `YamlRepositoryOptions` instance directly to the provider constructor; the runtime/session DTOs no longer carry provider-specific options.
+The CLI is a Generic Host app and binds YAML setting overrides from `Cli/appsettings.json` using the options pattern. The canonical section is `Providers:Yaml`. LINQPad and other lightweight hosts can use `MigrationApp.CreateFromJson(...)`, register YAML options through `services.AddYamlMigrationProvider(...)`, or drop down to `YamlRepositoryProvider` construction.
 
 Notes:
 - `generate-instructions` and `build-index` both require an explicit `--source` path.
 - `generate-instructions` defaults `--output-folder` to the current working directory and requires at least one `--entry-point`. You can repeat `--entry-point` or pass a comma-delimited list in a single argument, including spaces after commas.
 - `build-index` defaults `--output` to `source-index.pb` in the current working directory.
-- `--provider` defaults to `yaml`. The YAML provider loads its own configuration from `App.config` when no explicit options are supplied.
+- `--provider` defaults to `yaml`. Built-in YAML normalization defaults are used unless `appsettings.json` provides overrides under `Providers:Yaml`.
 - `--plugin-assembly` and `--entry-point` let you load a custom generator method from a referenced DLL. `--entry-point` is required. If you omit `--plugin-assembly`, the CLI first checks already-loaded AppDomain assemblies and then scans a local `plugins` folder for attributed entry points. Plugin methods configure `IMigrationBuilder`; the runtime owns execution.
-- `MigrationGenerationOptions` and `MigrationIndexOptions` are the host-friendly entry points for direct runtime use.
+- `MigrationApp` is the host-friendly entry point. `MigrationGenerationOptions` and `MigrationIndexOptions` remain available for direct runtime/session use.
 - `generate-instructions --index` hydrates lookups from a protobuf cache instead of scanning YAML first.
 - `When(...)` is a block guard. Actions before the first `When(...)` run for every item, and a later `When(...)` keeps applying until the next `When(...)` or `Path(...)`.
 - Built-in fluent actions now have sync-first, field-aware, target-aware, and async overloads. Use `c.SourceItem` for source metadata, `c.TargetItem` for same-ID target metadata when a target repository is configured, and `IItemFields` parameters when you want preloaded read-only field snapshots.

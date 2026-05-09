@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
-using Nevnet.Sitecore.Migration.Plugins;
+using Microsoft.Extensions.Hosting;
+using Nevnet.Sitecore.Migration.Hosting;
 using Nevnet.Sitecore.Migration.Runtime;
 using System;
 using System.Collections.Generic;
@@ -7,6 +8,7 @@ using System.IO;
 using System.CommandLine;
 using System.Linq;
 using System.Threading.Tasks;
+using Nevnet.Sitecore.Migration.Runtime.Plugins;
 
 namespace Nevnet.Sitecore.Migration.Cli
 {
@@ -17,32 +19,37 @@ namespace Nevnet.Sitecore.Migration.Cli
             args ??= Array.Empty<string>();
             args = NormalizeArguments(args);
 
-            var services = new ServiceCollection()
-                .AddMigrationLogging()
-                .AddYamlMigrationProvider()
-                .AddMigrationRuntime();
+            using var host = CreateHostBuilder(args).Build();
 
-            using var serviceProvider = services.BuildServiceProvider();
-
-            var runtime = serviceProvider.GetRequiredService<MigrationRuntime>();
-            var root = CreateRootCommand(runtime);
+            var app = host.Services.GetRequiredService<MigrationApp>();
+            var root = CreateRootCommand(app);
             var parseResult = root.Parse(args.Length == 0 ? new[] { "--help" } : args);
 
             return await parseResult.InvokeAsync();
         }
 
-        private static RootCommand CreateRootCommand(MigrationRuntime runtime)
+        internal static IHostBuilder CreateHostBuilder(string[] args)
+        {
+            return Host.CreateDefaultBuilder(args ?? Array.Empty<string>())
+                .UseContentRoot(AppContext.BaseDirectory)
+                .ConfigureServices((context, services) =>
+                {
+                    services.AddMigrationApp(context.Configuration);
+                });
+        }
+
+        private static RootCommand CreateRootCommand(MigrationApp app)
         {
             var root = new RootCommand("Sitecore migration utility.")
             {
-                CreateGenerateInstructionsCommand(runtime),
-                CreateBuildIndexCommand(runtime)
+                CreateGenerateInstructionsCommand(app),
+                CreateBuildIndexCommand(app)
             };
 
             return root;
         }
 
-        private static Command CreateGenerateInstructionsCommand(MigrationRuntime runtime)
+        private static Command CreateGenerateInstructionsCommand(MigrationApp app)
         {
             var command = new Command("generate-instructions", "Generate migration NDJSON batches from the YAML source set.");
             command.Aliases.Add("generate");
@@ -120,69 +127,23 @@ namespace Nevnet.Sitecore.Migration.Cli
                     pluginAssemblyPath,
                     NormalizeEntryPoints(entryPoints)).ConfigureAwait(false);
 
-                var session = runtime.CreateSession(new MigrationSessionOptions
+                var batchEntries = resolvedEntryPoints
+                    .Select(entryPoint => new MigrationBatchEntry(entryPoint.Name, entryPoint.Configure))
+                    .ToArray();
+
+                await app.GenerateBatchAsync(new MigrationBatchOptions
                 {
                     SourcePath = parseResult.GetValue(sourceOption),
+                    SourceIndexPath = parseResult.GetValue(indexOption),
                     TargetPath = targetPath,
+                    TargetIndexPath = targetIndexPath,
                     ProviderName = providerName,
-                    TargetProviderName = targetProviderName
-                });
-
-                var sourceIndexPath = parseResult.GetValue(indexOption);
-                if (string.IsNullOrWhiteSpace(sourceIndexPath))
-                    await session.BuildSourceIndexAsync().ConfigureAwait(false);
-                else
-                    await session.LoadSourceIndexAsync(sourceIndexPath).ConfigureAwait(false);
-
-                if (!string.IsNullOrWhiteSpace(targetPath) || !string.IsNullOrWhiteSpace(targetIndexPath))
-                {
-                    if (string.IsNullOrWhiteSpace(targetIndexPath))
-                        await session.BuildTargetIndexAsync().ConfigureAwait(false);
-                    else
-                        await session.LoadTargetIndexAsync(targetIndexPath).ConfigureAwait(false);
-                }
-
-                Directory.CreateDirectory(outputFolder);
-
-                var usedFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var entryPoint in resolvedEntryPoints)
-                {
-                    var outputPath = Path.Combine(outputFolder, BuildOutputFileName(entryPoint.Name));
-                    if (!usedFileNames.Add(Path.GetFileNameWithoutExtension(outputPath)))
-                        throw new InvalidOperationException($"Multiple migration entry points resolve to the same output file name '{Path.GetFileName(outputPath)}'.");
-
-                    var options = new MigrationGenerationOptions
-                    {
-                        OutputPath = outputPath,
-                        IndexPath = null,
-                        TargetPath = targetPath,
-                        TargetIndexPath = targetIndexPath,
-                        ProviderName = providerName,
-                        TargetProviderName = targetProviderName
-                    };
-
-                    await session.GenerateInstructionsAsync(options, entryPoint.Configure).ConfigureAwait(false);
-                }
+                    TargetProviderName = targetProviderName,
+                    OutputFolder = outputFolder
+                }, batchEntries).ConfigureAwait(false);
             });
 
             return command;
-        }
-
-        private static string BuildOutputFileName(string entryPointName)
-        {
-            if (string.IsNullOrWhiteSpace(entryPointName))
-                throw new InvalidOperationException("A migration entry point name is required.");
-
-            var sanitized = new string(entryPointName
-                .Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character)
-                .ToArray())
-                .Trim();
-
-            if (string.IsNullOrWhiteSpace(sanitized))
-                throw new InvalidOperationException($"The migration entry point '{entryPointName}' could not be converted to a valid output file name.");
-
-            return sanitized + ".ndjson";
         }
 
         internal static IReadOnlyList<string> NormalizeEntryPoints(IEnumerable<string> entryPoints)
@@ -251,7 +212,7 @@ namespace Nevnet.Sitecore.Migration.Cli
             return !string.IsNullOrWhiteSpace(token) && token.StartsWith("-", StringComparison.Ordinal);
         }
 
-        private static Command CreateBuildIndexCommand(MigrationRuntime runtime)
+        private static Command CreateBuildIndexCommand(MigrationApp app)
         {
             var command = new Command("build-index", "Build a protobuf lookup cache from the YAML source set.");
             command.Aliases.Add("build");
@@ -293,7 +254,7 @@ namespace Nevnet.Sitecore.Migration.Cli
                     ProviderName = providerName
                 };
 
-                await runtime.BuildIndexAsync(options).ConfigureAwait(false);
+                await app.BuildIndexAsync(options).ConfigureAwait(false);
             });
 
             return command;

@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
-    <ProjectReference Include="..\Runtime\Nevnet.Sitecore.Migration.Runtime.csproj" />
+    <ProjectReference Include="..\Core\Nevnet.Sitecore.Migration.csproj" />
     <ProjectReference Include="..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
     <ProjectReference Include="..\Cli\Nevnet.Sitecore.Migration.Cli.csproj" />
   </ItemGroup>
@@ -49,6 +49,7 @@
     <Compile Include="RuntimeTests\InstructionGeneratorValidationTests.cs" />
     <Compile Include="RuntimeTests\InstructionGeneratorWhenTests.cs" />
     <Compile Include="RuntimeTests\CliCompositionTests.cs" />
+    <Compile Include="RuntimeTests\MigrationAppTests.cs" />
     <Compile Include="RuntimeTests\ItemFieldSnapshotTests.cs" />
     <Compile Include="RuntimeTests\MigrationRuntimeTests.cs" />
     <Compile Include="RuntimeTests\TestPluginSamples.cs" />

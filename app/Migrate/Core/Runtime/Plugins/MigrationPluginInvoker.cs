@@ -1,14 +1,14 @@
+using Nevnet.Sitecore.Migration.Runtime.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Instructions;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using Nevnet.Sitecore.Migration.Instructions;
-using Nevnet.Sitecore.Migration.Sdk.Instructions;
-using Nevnet.Sitecore.Migration.Sdk.Plugins;
 
-namespace Nevnet.Sitecore.Migration.Plugins
+namespace Nevnet.Sitecore.Migration.Runtime.Plugins
 {
     public static class MigrationPluginInvoker
     {

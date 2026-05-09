@@ -1,12 +1,12 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("Restore")]
+[assembly: AssemblyTitle("Nevnet.Sitecore.Restore.Cli")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("Nevnet.Sitecore.Restore.Cli")]
-[assembly: AssemblyCopyright("Copyright Â©  2025")]
+[assembly: AssemblyCompany("Nevnet Interactive")]
+[assembly: AssemblyProduct("Nevnet.Sitecore.Restore")]
+[assembly: AssemblyCopyright("Copyright ©  2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 

@@ -1,6 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
-using Nevnet.Sitecore.Migration.Instructions;
+using Nevnet.Sitecore.Migration.Runtime.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 using Nevnet.Sitecore.Migration.Sdk.Source;
 using Xunit;
