@@ -55,15 +55,6 @@
     <Compile Include="RuntimeTests\TestPluginSamples.cs" />
     <Compile Include="RuntimeTests\TestHelpers.cs" />
     <Compile Include="YamlCorpusTests\YamlCorpusTests.cs" />
-    <Compile Include="PluginSamples\MgicCommon.cs" />
-    <Compile Include="PluginSamples\MgicLayout.cs" />
-    <Compile Include="PluginSamples\MgicMediaLibrary.cs" />
-    <Compile Include="PluginSamples\MgicSettings.cs" />
-    <Compile Include="PluginSamples\MgicContent.cs" />
-    <Compile Include="PluginSamples\ReadynestContent.cs" />
-    <Compile Include="PluginSamples\ReadynestData.cs" />
-    <Compile Include="PluginSamples\MgicData.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="PluginSamples\MgicTemplates.cs" />
   </ItemGroup>
 </Project>

@@ -42,7 +42,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Moved the DacFx/SQL path into a separate host and task library so the source-driven CLI can stay lean.
 - Added `--provider` / `-p` to the source-driven commands, defaulting to `yaml`.
 - Added a plugin entry-point hook for custom generator assemblies, including async plugin setup support.
-- Added `app/Migrate/Tests` as a sample plugin-style assembly for attributed migration entry points.
+- Added `app/Tests` as a sample plugin-style assembly for attributed migration entry points.
 - Converted the active source contract to async all the way so future remote providers can share the same shape; the YAML provider now uses async file-stream reads and writes on `netstandard2.0`.
 - Multi-targeted the CLI and sample plugin projects for `net481;net8.0`.
 - Replaced the YAML-specific source factory with a provider-neutral `IRepositoryProvider` seam so the CLI can stay provider-agnostic.
@@ -62,7 +62,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - The protobuf cache stores lookup state only; it does not replace the YAML files for lazy field hydration.
 - Field names currently come from YAML `Hint` values when present, with a fallback in code for malformed files.
 - The custom generator hook uses an attributed method in an external assembly and configures `IMigrationBuilder`; the runtime owns execution. If no plugin assembly is specified, the CLI checks already-loaded AppDomain assemblies first and then scans a local `plugins` folder for attributed entry points.
-- `app/Migrate/Tests` is a sample plugin-style assembly you can use to exercise the extension path without coupling the CLI to the implementation.
+- `app/Tests` is a sample plugin-style assembly you can use to exercise the extension path without coupling the CLI to the implementation.
 - The YAML provider targets `netstandard2.0` and keeps async file I/O on that path.
 
 ### Deferred
@@ -79,7 +79,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Add broader field-type helpers as concrete rules require them.
 - Tighten the command-line parsing ergonomics only if the V2 workflow starts to feel too manual.
 - Keep the repo structure aligned with the split-host layout if more hosts or providers are added.
-- Keep the plugin discovery path aligned with the sample `app/Migrate/Tests` assembly and the `plugins` folder workflow if more extension points are added.
+- Keep the plugin discovery path aligned with the sample `app/Tests` assembly and the `plugins` folder workflow if more extension points are added.
 
 ## Candidate Next Features
 
