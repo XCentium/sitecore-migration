@@ -156,9 +156,11 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         {
             SetShared("__Renderings", ResetValue);
 
-            foreach (var lang in Versioned)
-                foreach (var ver in lang.Value)
-                    SetVersioned(lang.Key, ver.Key, "__Final Renderings", ResetValue);
+            if(Versioned != null)
+                foreach (var lang in Versioned)
+                    if (lang.Value != null)
+                        foreach (var ver in lang.Value)
+                            SetVersioned(lang.Key, ver.Key, "__Final Renderings", ResetValue);
 
             return this;
         }
