@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -339,6 +341,37 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
             Assert.NotNull(resolved[1].Configure);
         }
 
+        [Fact]
+        public async Task Cli_GeneratesInstructions_FromPluginAssemblyDependencies()
+        {
+            var sourceRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "NeutralFixtures"));
+            var outputFolder = Path.Combine(AppContext.BaseDirectory, "plugin-out-dependency");
+            var pluginAssembly = Path.Combine(AppContext.BaseDirectory, "Nevnet.Sitecore.Migration.Tests.dll");
+
+            Directory.CreateDirectory(outputFolder);
+
+            try
+            {
+                var result = await RunCliAsync(
+                    new[]
+                    {
+                        "generate-instructions",
+                        "--source", sourceRoot,
+                        "--output-folder", outputFolder,
+                        "--provider", "yaml",
+                        "--plugin-assembly", pluginAssembly,
+                        "--entry-point", "runtime.dependency"
+                    });
+
+                Assert.Equal(0, result.ExitCode);
+                Assert.True(File.Exists(Path.Combine(outputFolder, "runtime.dependency.ndjson")));
+            }
+            finally
+            {
+                TryDeleteDirectory(outputFolder);
+            }
+        }
+
         private static string CreateTempPath(string extension)
         {
             return Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + extension);
@@ -356,6 +389,86 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
 
             if (File.Exists(path))
                 File.Delete(path);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
+            if (Directory.Exists(path))
+                Directory.Delete(path, true);
+        }
+
+        private static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunCliAsync(IEnumerable<string> args)
+        {
+            var cliHost = GetCliHostPath();
+            var startInfo = CreateCliStartInfo(cliHost, args);
+            var output = new StringBuilder();
+            var errors = new StringBuilder();
+
+            using (var process = new Process())
+            {
+                process.StartInfo = startInfo;
+                process.OutputDataReceived += (_, eventArgs) =>
+                {
+                    if (eventArgs.Data != null)
+                        output.AppendLine(eventArgs.Data);
+                };
+                process.ErrorDataReceived += (_, eventArgs) =>
+                {
+                    if (eventArgs.Data != null)
+                        errors.AppendLine(eventArgs.Data);
+                };
+
+                if (!process.Start())
+                    throw new InvalidOperationException("The CLI process could not be started.");
+
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                await Task.Run(() => process.WaitForExit()).ConfigureAwait(false);
+
+                return (process.ExitCode, output.ToString(), errors.ToString());
+            }
+        }
+
+        private static ProcessStartInfo CreateCliStartInfo(string cliHost, IEnumerable<string> args)
+        {
+            var isDotnetHost = string.Equals(Path.GetExtension(cliHost), ".dll", StringComparison.OrdinalIgnoreCase);
+            var fileName = isDotnetHost ? "dotnet" : cliHost;
+            var arguments = isDotnetHost
+                ? string.Join(" ", new[] { QuoteArgument(cliHost) }.Concat(args.Select(QuoteArgument)))
+                : string.Join(" ", args.Select(QuoteArgument));
+
+            return new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+        }
+
+        private static string GetCliHostPath()
+        {
+            var isNet481 = AppContext.BaseDirectory.IndexOf("net481", StringComparison.OrdinalIgnoreCase) >= 0;
+            var targetFramework = isNet481 ? "net481" : "net8.0";
+            var fileName = isNet481 ? "Migrate.exe" : "Migrate.dll";
+
+            return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Cli", "bin", "Debug", targetFramework, fileName));
+        }
+
+        private static string QuoteArgument(string argument)
+        {
+            if (string.IsNullOrWhiteSpace(argument))
+                return "\"\"";
+
+            if (argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
+                return argument;
+
+            return "\"" + argument.Replace("\"", "\\\"") + "\"";
         }
     }
 
@@ -405,6 +518,17 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         public static void Configure(IMigrationBuilder builder)
         {
             builder.Path(InstructionGeneratorTestData.RootData.Path)
+                .RootOnly()
+                .CreateItem();
+        }
+
+        [MigrationEntry("runtime.dependency")]
+        public static void ConfigureWithDependency(IMigrationBuilder builder)
+        {
+            Assert.NotNull(builder);
+            Assert.True(true);
+
+            builder.Path("/sitecore/content/EXAMPLE/EXAMPLE/Home/underwriting/Data/More Resources/Page")
                 .RootOnly()
                 .CreateItem();
         }

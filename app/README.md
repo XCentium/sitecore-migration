@@ -169,7 +169,8 @@ Notes:
 - `generate-instructions` defaults `--output-folder` to the current working directory and requires at least one `--entry-point`. You can repeat `--entry-point` or pass a comma-delimited list in a single argument, including spaces after commas.
 - `build-index` defaults `--output` to `source-index.pb` in the current working directory.
 - `--provider` defaults to `yaml`. Built-in YAML normalization defaults are used unless `appsettings.json` provides overrides under `Providers:Yaml`.
-- `--plugin-assembly` and `--entry-point` let you load a custom generator method from a referenced DLL. `--entry-point` is required. If you omit `--plugin-assembly`, the CLI first checks already-loaded AppDomain assemblies and then scans a local `plugins` folder for attributed entry points. Plugin methods configure `IMigrationBuilder`; the runtime owns execution.
+- `--plugin-assembly` and `--entry-point` let you load a custom generator method from a referenced DLL. `--entry-point` is required. If you omit `--plugin-assembly`, the CLI first checks already-loaded AppDomain assemblies and then scans a local `plugins` folder for attributed entry points. When a plugin lives in its own folder, the host also probes that folder for the plugin's dependent DLLs.
+- Framework-only dependencies such as `System.Web` must run under the `net481` CLI host. They are not loadable from the `net8.0` publish.
 - `MigrationApp` is the host-friendly entry point. `MigrationGenerationOptions` and `MigrationIndexOptions` remain available for direct runtime/session use.
 - `generate-instructions --index` hydrates lookups from a protobuf cache instead of scanning YAML first.
 - `When(...)` is a block guard. Actions before the first `When(...)` run for every item, and a later `When(...)` keeps applying until the next `When(...)` or `Path(...)`.
@@ -193,7 +194,7 @@ Recommended workflow:
 - create a class library that references `Nevnet.Sitecore.Migration`
 - mark a static method with `[MigrationEntry("your.name")]`
 - have the method accept `IMigrationBuilder`, then configure the fluent rules and return `void` or `Task`
-- build the DLL and either:
+- build the DLL and copy any dependent DLLs beside it, then either:
   - pass it with `--plugin-assembly`, or
   - copy it into a `plugins` folder next to `Migrate.exe`
 

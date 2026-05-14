@@ -6,12 +6,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace Nevnet.Sitecore.Migration.Runtime.Plugins
 {
     public static class MigrationPluginInvoker
     {
+        private static readonly object resolveLock = new object();
+        private static readonly HashSet<string> probeDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static bool assemblyResolveHooked;
+
         public sealed class ResolvedEntryPoint
         {
             public ResolvedEntryPoint(string name, Func<IMigrationBuilder, Task> configure)
@@ -169,6 +174,7 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
                 if (!File.Exists(pluginPath))
                     throw new FileNotFoundException("The plugin assembly could not be found.", pluginPath);
 
+                RegisterProbeDirectory(Path.GetDirectoryName(pluginPath));
                 yield return Assembly.LoadFrom(pluginPath);
                 yield break;
             }
@@ -197,6 +203,7 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
                 Assembly assembly;
                 try
                 {
+                    RegisterProbeDirectory(Path.GetDirectoryName(file));
                     assembly = Assembly.LoadFrom(file);
                 }
                 catch
@@ -210,6 +217,81 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
                 if (seen.Add(assembly.FullName))
                     yield return assembly;
             }
+        }
+
+        private static void RegisterProbeDirectory(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+                return;
+
+            lock (resolveLock)
+            {
+                if (!probeDirectories.Add(Path.GetFullPath(directory)))
+                    return;
+
+                if (assemblyResolveHooked)
+                    return;
+
+                AppDomain.CurrentDomain.AssemblyResolve += ResolveMissingAssembly;
+                assemblyResolveHooked = true;
+            }
+        }
+
+        private static Assembly ResolveMissingAssembly(object sender, ResolveEventArgs args)
+        {
+            var assemblyName = new AssemblyName(args.Name).Name;
+            if (string.IsNullOrWhiteSpace(assemblyName))
+                return null;
+
+            if (IsFrameworkOnlyAssembly(assemblyName) && !IsDotNetFrameworkRuntime())
+            {
+                throw new InvalidOperationException(
+                    $"The plugin references '{assemblyName}', which is only available when the CLI runs on the .NET Framework host. " +
+                    "Use the net481 build of Migrate.exe or remove that dependency from the plugin.");
+            }
+
+            var candidateDirectories = new List<string>();
+            var requestingAssembly = args.RequestingAssembly;
+            var requestingDirectory = requestingAssembly == null
+                ? null
+                : Path.GetDirectoryName(requestingAssembly.Location);
+
+            lock (resolveLock)
+            {
+                if (!string.IsNullOrWhiteSpace(requestingDirectory))
+                    candidateDirectories.Add(Path.GetFullPath(requestingDirectory));
+
+                candidateDirectories.AddRange(probeDirectories);
+            }
+
+            foreach (var directory in candidateDirectories.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var candidatePath = Path.Combine(directory, assemblyName + ".dll");
+                if (!File.Exists(candidatePath))
+                    continue;
+
+                try
+                {
+                    return Assembly.LoadFrom(candidatePath);
+                }
+                catch
+                {
+                    continue;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsFrameworkOnlyAssembly(string assemblyName)
+        {
+            return string.Equals(assemblyName, "System.Web", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assemblyName, "System.Web.Extensions", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsDotNetFrameworkRuntime()
+        {
+            return RuntimeInformation.FrameworkDescription.IndexOf(".NET Framework", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static IEnumerable<MethodInfo> FindCandidateMethods(Assembly assembly, string entryPoint)
