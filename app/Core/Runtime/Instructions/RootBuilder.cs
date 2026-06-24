@@ -195,9 +195,9 @@ namespace Nevnet.Sitecore.Migration.Runtime.Instructions
         public IThenStage UpdateFields(Func<IPathContext, IItemFields, IItemFields, FieldContainer> fields, Func<IPathContext, string> itemId = null) => UpdateFieldsAsync(AsAsync(fields), itemId);
         public IThenStage UpdateFieldsAsync(Func<IPathContext, Task<UpdateFieldsInstruction>> update) => UpdateFieldsAsync(async ctx => ToSingle(await update(ctx).ConfigureAwait(false)));
         public IThenStage UpdateFieldsAsync(Func<IPathContext, Task<IEnumerable<UpdateFieldsInstruction>>> update) => AddUpdateFieldsRule(ctx => update(ctx));
-        public IThenStage UpdateFieldsAsync(Func<IPathContext, Task<FieldContainer>> fields, Func<IPathContext, string> itemId = null) => UpdateFieldsAsync(async ctx => new UpdateFieldsInstruction { ItemId = itemId?.Invoke(ctx), Fields = await fields(ctx).ConfigureAwait(false) });
-        public IThenStage UpdateFieldsAsync(Func<IPathContext, IItemFields, Task<FieldContainer>> fields, Func<IPathContext, string> itemId = null) => AddUpdateFieldsRule(ctx => WithSourceFieldsAsync(ctx, async sourceFields => ToSingle(new UpdateFieldsInstruction { ItemId = itemId?.Invoke(ctx), Fields = await fields(ctx, sourceFields).ConfigureAwait(false) })));
-        public IThenStage UpdateFieldsAsync(Func<IPathContext, IItemFields, IItemFields, Task<FieldContainer>> fields, Func<IPathContext, string> itemId = null) => AddUpdateFieldsRule(ctx => WithSourceAndTargetFieldsAsync(ctx, async (sourceFields, targetFields) => ToSingle(new UpdateFieldsInstruction { ItemId = itemId?.Invoke(ctx), Fields = await fields(ctx, sourceFields, targetFields).ConfigureAwait(false) })));
+        public IThenStage UpdateFieldsAsync(Func<IPathContext, Task<FieldContainer>> fields, Func<IPathContext, string> itemId = null) => AddUpdateFieldsRule(ctx => ToUpdateFieldsInstructionsAsync(ctx, fields(ctx), itemId));
+        public IThenStage UpdateFieldsAsync(Func<IPathContext, IItemFields, Task<FieldContainer>> fields, Func<IPathContext, string> itemId = null) => AddUpdateFieldsRule(ctx => WithSourceFieldsAsync(ctx, sourceFields => ToUpdateFieldsInstructionsAsync(ctx, fields(ctx, sourceFields), itemId)));
+        public IThenStage UpdateFieldsAsync(Func<IPathContext, IItemFields, IItemFields, Task<FieldContainer>> fields, Func<IPathContext, string> itemId = null) => AddUpdateFieldsRule(ctx => WithSourceAndTargetFieldsAsync(ctx, (sourceFields, targetFields) => ToUpdateFieldsInstructionsAsync(ctx, fields(ctx, sourceFields, targetFields), itemId)));
 
         public IThenStage RenameItem(string newName, string itemId = null)
         {
@@ -404,6 +404,19 @@ namespace Nevnet.Sitecore.Migration.Runtime.Instructions
             where TInstruction : class, IInstruction
         {
             return instruction == null ? Enumerable.Empty<TInstruction>() : new[] { instruction };
+        }
+
+        private static async Task<IEnumerable<UpdateFieldsInstruction>> ToUpdateFieldsInstructionsAsync(PathContext ctx, Task<FieldContainer> fieldsTask, Func<IPathContext, string> itemId)
+        {
+            var fields = await fieldsTask.ConfigureAwait(false);
+            if (fields == null)
+                return Enumerable.Empty<UpdateFieldsInstruction>();
+
+            return ToSingle(new UpdateFieldsInstruction
+            {
+                ItemId = itemId?.Invoke(ctx),
+                Fields = fields
+            });
         }
 
         private static IEnumerable<TInstruction> OrEmpty<TInstruction>(IEnumerable<TInstruction> instructions)

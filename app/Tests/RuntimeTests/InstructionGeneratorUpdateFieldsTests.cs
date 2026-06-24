@@ -53,6 +53,26 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         }
 
         [Fact]
+        public async Task NullFieldContainerDoesNotCreateUpdateFieldsInstruction()
+        {
+            var source = new FakeItemRepository("source")
+                .AddItem(InstructionGeneratorTestData.RootData, InstructionGeneratorTestData.SourceFields);
+
+            var generator = new InstructionGenerator(source);
+            generator.Path(InstructionGeneratorTestData.RootData.Path).RootOnly().UpdateFields((ctx, sourceFields) =>
+            {
+                Assert.NotNull(ctx.SourceItem);
+                Assert.NotNull(sourceFields);
+                return null;
+            });
+
+            var instructions = (await generator.ExecuteAsync()).ToList();
+
+            Assert.Empty(instructions);
+            Assert.Equal(1, source.GetFieldsAsyncCalls);
+        }
+
+        [Fact]
         public async Task SourceAndTargetFieldAwareUpdateLoadsTargetFieldsWhenTargetExists()
         {
             var source = new FakeItemRepository("source")
