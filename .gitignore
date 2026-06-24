@@ -4,5 +4,4 @@
 .sitecore
 .dotnetcli/
 .dotnet-home/
-
-items
+published/
