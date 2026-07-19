@@ -69,6 +69,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - Template metadata support is not part of the critical path unless a real rule needs it.
 - `.module.json` files are ignored.
 - `.item`, ItemService, or other adapters can be added later if needed.
+- Relative path support for target-side parent resolution can be added later if a concrete workflow needs it; document the exact meaning of `.` before introducing it.
 - Broader field-type helpers should be added only as concrete rules require them.
 - Cache validation fingerprints can wait until the source set or startup cost justifies them.
 - Validate `net8.0` single-file publish and trimming on the source-driven CLI after plugin loading is fully pinned down.
@@ -116,6 +117,7 @@ Refactor the migration tool so the source of truth is a file-backed repository o
 - The source-driven commands will default to `yaml` until another provider is implemented.
 - The future .NET 8 migration should preserve the split between the source-driven single-file CLI host, the separate restore host, and the referenceable core assembly/package.
 - The next-session framework decision should balance broad consumer compatibility against the host deployment simplification that comes from a modern .NET CLI.
+
 
 
 

@@ -387,14 +387,16 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        internal FieldContainer ClearFields()
+        public FieldContainer Clear()
         {
             Shared?.Clear();
-            foreach (var lang in Unversioned.Values)
-                lang?.Clear();
-            foreach (var lang in Versioned.Values)
-                foreach (var ver in lang.Values)
-                    ver?.Clear();
+            if(Unversioned is not null)
+                foreach (var lang in Unversioned.Values)
+                    lang?.Clear();
+            if (Versioned is not null)
+                foreach (var lang in Versioned.Values)
+                    foreach (var ver in lang.Values)
+                        ver?.Clear();
 
             return this;
         }
