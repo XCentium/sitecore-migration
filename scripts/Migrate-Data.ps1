@@ -836,6 +836,17 @@ function Handle-ChangeTemplate($cmd) {
   return $db.GetItem($item.ID)
 }
 
+function Handle-DeleteItem($cmd) {
+  $item = Resolve-Item ([string]$cmd.ItemId)
+  if (-not $item) { Write-Warning "DeleteItem: item '$($cmd.ItemId)' not found."; return $null }
+
+  if ($DryRun) { Write-Host "DRYRUN Permanently delete '$($item.Paths.FullPath)'" -ForegroundColor Yellow; return $null }
+  $path = $item.Paths.FullPath
+  $item.Delete()
+  Write-Verbose "Permanently deleted $path"
+  return $null
+}
+
 function Handle-ResetVersions($cmd) {
   $item = Resolve-Item ([string]$cmd.ItemId)
   if (-not $item) { Write-Warning "ResetVersions: item '$($cmd.ItemId)' not found."; return $null }
@@ -935,6 +946,7 @@ function Dispatch-Instruction($cmd) {
   switch -Exact ($action) {
     'CreateItem'     { return Handle-CreateItem     $cmd }
     'ChangeTemplate' { return Handle-ChangeTemplate $cmd }
+    'DeleteItem'     { return Handle-DeleteItem     $cmd }
     'ResetVersions'  { return Handle-ResetVersions  $cmd }
     'RenameItem'     { return Handle-RenameItem     $cmd }
     'MoveItem'       { return Handle-MoveItem       $cmd }
