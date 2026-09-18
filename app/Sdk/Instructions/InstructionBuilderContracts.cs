@@ -146,6 +146,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         IThenStage MoveItemAsync(Func<IPathContext, IItemFields, IItemFields, Task<MoveItemInstruction>> move);
         IThenStage MoveItemAsync(Func<IPathContext, IItemFields, IItemFields, Task<IEnumerable<MoveItemInstruction>>> move);
 
+        IThenStage DeleteItem();
         IThenStage DeleteItem(Func<IPathContext, DeleteItemInstruction> delete);
         IThenStage DeleteItem(Func<IPathContext, IEnumerable<DeleteItemInstruction>> delete);
         IThenStage DeleteItem(Func<IPathContext, IItemFields, DeleteItemInstruction> delete);

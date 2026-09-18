@@ -77,6 +77,14 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
                 .ToArray();
         }
 
+        public ItemData GetByPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            return byPath.TryGetValue(path, out var id) ? GetById(id) : null;
+        }
+
         public static async Task<YamlRepository> CreateAsync(string rootPath, FieldNormalizationSettings normalizationSettings = null, CancellationToken cancellationToken = default)
         {
             return await CreateAsync(rootPath, normalizationSettings, progress: null, cancellationToken).ConfigureAwait(false);
@@ -196,10 +204,7 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             if (context == null)
                 throw new ArgumentNullException(nameof(context));
 
-            if (string.IsNullOrWhiteSpace(path))
-                return Task.FromResult<ItemData>(null);
-
-            return byPath.TryGetValue(path, out var id) ? GetByIdAsync(id, context, cancellationToken) : Task.FromResult<ItemData>(null);
+            return Task.FromResult(GetByPath(path));
         }
 
         public async Task<IReadOnlyList<ItemData>> GetChildrenAsync(Guid parentId, IPathContext context, CancellationToken cancellationToken = default)

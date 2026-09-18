@@ -21,6 +21,11 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         /// </summary>
         IReadOnlyList<ItemData> GetChildren(Guid parentId);
 
+        /// <summary>
+        /// Resolves item metadata by path from the repository index. Implementations must not load field values here.
+        /// </summary>
+        ItemData GetByPath(string path);
+
         Task<ItemData> GetByIdAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default);
         Task<ItemData> GetByPathAsync(string path, IPathContext context, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<ItemData>> GetChildrenAsync(Guid parentId, IPathContext context, CancellationToken cancellationToken = default);

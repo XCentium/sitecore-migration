@@ -127,6 +127,10 @@ namespace Nevnet.Sitecore.Migration.Tests.YamlCorpusTests
 
             var context = new StubPathContext();
 
+            var parentByPath = repository.GetByPath("/sitecore/content/Parent Item");
+            Assert.NotNull(parentByPath);
+            Assert.Equal(Guid.Parse("33333333-3333-3333-3333-333333333333"), parentByPath.Id);
+
             var childData = await repository.GetByIdAsync(Guid.Parse("44444444-4444-4444-4444-444444444444"), context);
             var child = ResolvedItem.FromSourceData(repository, context, childData);
             Assert.NotNull(child);

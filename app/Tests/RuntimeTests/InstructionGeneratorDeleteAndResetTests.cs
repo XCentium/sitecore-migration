@@ -53,6 +53,21 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
         }
 
         [Fact]
+        public async Task DeleteItemWithoutArgumentsUsesCurrentSourceItemId()
+        {
+            var source = new FakeItemRepository("source")
+                .AddItem(InstructionGeneratorTestData.RootData, InstructionGeneratorTestData.SourceFields);
+
+            var generator = new InstructionGenerator(source);
+            generator.Path(InstructionGeneratorTestData.RootData.Path).RootOnly().DeleteItem();
+
+            var instructions = (await generator.ExecuteAsync()).ToList();
+            var delete = Assert.IsType<DeleteItemInstruction>(Assert.Single(instructions));
+
+            Assert.Equal(InstructionGeneratorTestData.RootData.Id.ToString("B").ToUpperInvariant(), delete.ItemId);
+        }
+
+        [Fact]
         public async Task ResetVersionsAsyncAwaitsAndDefaultsItemId()
         {
             var source = new FakeItemRepository("source")

@@ -243,6 +243,7 @@ namespace Nevnet.Sitecore.Migration.Runtime.Instructions
         public IThenStage MoveItemAsync(Func<IPathContext, IItemFields, IItemFields, Task<MoveItemInstruction>> move) => MoveItemAsync(async (ctx, sourceFields, targetFields) => ToSingle(await move(ctx, sourceFields, targetFields).ConfigureAwait(false)));
         public IThenStage MoveItemAsync(Func<IPathContext, IItemFields, IItemFields, Task<IEnumerable<MoveItemInstruction>>> move) => AddInstructionRule(ctx => WithSourceAndTargetFieldsAsync(ctx, (sourceFields, targetFields) => move(ctx, sourceFields, targetFields)), ApplyMoveItemDefaults);
 
+        public IThenStage DeleteItem() => DeleteItem(ctx => new DeleteItemInstruction { ItemId = CurrentItemId(ctx) });
         public IThenStage DeleteItem(Func<IPathContext, DeleteItemInstruction> delete) => DeleteItemAsync(AsAsync(delete));
         public IThenStage DeleteItem(Func<IPathContext, IEnumerable<DeleteItemInstruction>> delete) => DeleteItemAsync(AsAsync(delete));
         public IThenStage DeleteItem(Func<IPathContext, IItemFields, DeleteItemInstruction> delete) => DeleteItemAsync(AsAsync(delete));

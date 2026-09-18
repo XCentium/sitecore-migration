@@ -96,6 +96,12 @@ namespace Nevnet.Sitecore.Migration.Tests.RuntimeTests
             return TryGetChildren(parentId);
         }
 
+        public ItemData GetByPath(string path)
+        {
+            GetByPathCalls++;
+            return TryGetItem(path);
+        }
+
         public Task<ItemData> GetByIdAsync(Guid id, IPathContext context, CancellationToken cancellationToken = default)
         {
             GetByIdAsyncCalls++;
