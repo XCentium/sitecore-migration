@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Linq;
 using Nevnet.Sitecore.Migration.Sdk.Instructions;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Source
@@ -10,34 +9,46 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
     public sealed class ItemFieldSnapshot : IItemFields
     {
         private static readonly IReadOnlyDictionary<string, string> EmptyFields =
-            new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            ReadOnly(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
         private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> EmptyUnversioned =
-            new ReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>(new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase));
+            ReadOnly(new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase));
 
         private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> EmptyVersioned =
-            new ReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.OrdinalIgnoreCase));
+            ReadOnly(new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.OrdinalIgnoreCase));
 
-        private readonly FieldContainer container;
+        private static readonly IReadOnlyDictionary<string, string> EmptyPublishedVersions =
+            ReadOnly(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
-        private ItemFieldSnapshot(FieldContainer container)
+        private ItemFieldSnapshot(FieldContainer container, IReadOnlyDictionary<string, string> publishedVersions)
         {
-            this.container = container?.Clone() ?? new FieldContainer();
-            Shared = WrapShared(this.container.Shared);
-            Unversioned = WrapUnversioned(this.container.Unversioned);
-            Versioned = WrapVersioned(this.container.Versioned);
+            if (container == null)
+                container = new FieldContainer();
+
+            Shared = CopyFields(container.Shared, "Shared");
+            Unversioned = CopyUnversioned(container.Unversioned);
+            Versioned = CopyVersioned(container.Versioned);
+            PublishedVersions = CopyFields(publishedVersions, "PublishedVersions");
         }
 
         public IReadOnlyDictionary<string, string> Shared { get; }
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Unversioned { get; }
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> Versioned { get; }
+        public IReadOnlyDictionary<string, string> PublishedVersions { get; }
         public string this[string fieldName] => GetValue(fieldName);
 
-        public static ItemFieldSnapshot Empty { get; } = new ItemFieldSnapshot(new FieldContainer());
+        public static ItemFieldSnapshot Empty { get; } = new ItemFieldSnapshot(null, null);
 
         public static ItemFieldSnapshot FromContainer(FieldContainer container)
         {
-            return new ItemFieldSnapshot(container);
+            return new ItemFieldSnapshot(container, null);
+        }
+
+        public static ItemFieldSnapshot FromContainer(
+            FieldContainer container,
+            IReadOnlyDictionary<string, string> publishedVersions)
+        {
+            return new ItemFieldSnapshot(container, publishedVersions);
         }
 
         public IReadOnlyDictionary<string, string> ForLanguage(string language)
@@ -114,6 +125,30 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
             return TryGetVersioned(language, version, field, out var value) ? value : defaultValue;
         }
 
+        public string GetLatestVersion(string language, string field, string defaultValue = null)
+        {
+            if (string.IsNullOrWhiteSpace(language) || string.IsNullOrWhiteSpace(field))
+                return defaultValue;
+            if (!Versioned.TryGetValue(language, out var versions))
+                return defaultValue;
+
+            var latestVersion = int.MinValue;
+            IReadOnlyDictionary<string, string> latestFields = null;
+            foreach (var version in versions)
+            {
+                var number = ParseNumericVersion(version.Key);
+                if (!number.HasValue || number.Value <= latestVersion)
+                    continue;
+
+                latestVersion = number.Value;
+                latestFields = version.Value;
+            }
+
+            return latestFields != null && latestFields.TryGetValue(field, out var latestValue)
+                ? latestValue
+                : defaultValue;
+        }
+
         public string GetValue(string fieldName, string language = null, int? version = null, string defaultValue = null)
         {
             if (string.IsNullOrWhiteSpace(fieldName))
@@ -122,88 +157,139 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
             if (TryGetShared(fieldName, out var sharedValue))
                 return sharedValue;
 
-            if (!string.IsNullOrWhiteSpace(language) && version.HasValue && TryGetVersioned(language, version.Value, fieldName, out var versionedValue))
-                return versionedValue;
+            if (string.IsNullOrWhiteSpace(language))
+                return defaultValue;
 
-            if (!string.IsNullOrWhiteSpace(language) && TryGetUnversioned(language, fieldName, out var unversionedValue))
+            if (version.HasValue)
+                return TryGetVersioned(language, version.Value, fieldName, out var versionedValue)
+                    ? versionedValue
+                    : defaultValue;
+
+            if (TryGetUnversioned(language, fieldName, out var unversionedValue))
                 return unversionedValue;
 
-            foreach (var lang in Unversioned.Values)
-                if (lang.TryGetValue(fieldName, out var unversioned))
-                    return unversioned;
-
-            foreach (var lang in Versioned.Values)
-            {
-                var latestVersion = lang.Keys
-                    .OrderByDescending(ParseVersionKey)
-                    .FirstOrDefault();
-                if (latestVersion != null && lang.TryGetValue(latestVersion, out var map) && map.TryGetValue(fieldName, out var versioned))
-                    return versioned;
-            }
-
-            return defaultValue;
+            return GetLatestVersion(language, fieldName, defaultValue);
         }
 
         public IFieldContainerSelector Project()
         {
-            return ToFieldContainer().Project();
+            return new FieldContainerBuilder(Shared, Unversioned, Versioned, PublishedVersions);
         }
 
         public FieldContainer ToFieldContainer()
         {
-            return container.Clone();
+            var result = new FieldContainer();
+
+            if (Shared.Count > 0)
+                result.Shared = CopyMutableFields(Shared);
+
+            if (Unversioned.Count > 0)
+            {
+                result.Unversioned = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var language in Unversioned)
+                    result.Unversioned.Add(language.Key, CopyMutableFields(language.Value));
+            }
+
+            if (Versioned.Count > 0)
+            {
+                result.Versioned = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var language in Versioned)
+                {
+                    var versions = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var version in language.Value)
+                        versions.Add(version.Key, CopyMutableFields(version.Value));
+                    result.Versioned.Add(language.Key, versions);
+                }
+            }
+
+            return result;
         }
 
-        private static IReadOnlyDictionary<string, string> WrapShared(Dictionary<string, string> source)
+        private static IReadOnlyDictionary<string, string> CopyFields(
+            IEnumerable<KeyValuePair<string, string>> source,
+            string scope)
         {
-            return source == null
-                ? EmptyFields
-                : new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(source, StringComparer.OrdinalIgnoreCase));
+            if (source == null)
+                return scope == "PublishedVersions" ? EmptyPublishedVersions : EmptyFields;
+
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in source)
+                AddNormalized(fields, field.Key, field.Value, scope);
+            return ReadOnly(fields);
         }
 
-        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> WrapUnversioned(Dictionary<string, Dictionary<string, string>> source)
+        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> CopyUnversioned(
+            IDictionary<string, Dictionary<string, string>> source)
         {
             if (source == null)
                 return EmptyUnversioned;
 
-            return new ReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>(
-                source.ToDictionary(
-                    pair => pair.Key,
-                    pair => (IReadOnlyDictionary<string, string>)new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(pair.Value ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase)),
-                    StringComparer.OrdinalIgnoreCase));
+            var languages = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var language in source)
+            {
+                if (language.Value == null)
+                    throw new InvalidOperationException("Unversioned field maps cannot be null.");
+
+                AddNormalized(languages, language.Key, CopyFields(language.Value, "Unversioned"), "Unversioned languages");
+            }
+
+            return ReadOnly(languages);
         }
 
-        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> WrapVersioned(Dictionary<string, Dictionary<string, Dictionary<string, string>>> source)
+        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> CopyVersioned(
+            IDictionary<string, Dictionary<string, Dictionary<string, string>>> source)
         {
             if (source == null)
                 return EmptyVersioned;
 
-            return new ReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(
-                source.ToDictionary(
-                    language => language.Key,
-                    language => (IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>)new ReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>(
-                        (language.Value ?? new Dictionary<string, Dictionary<string, string>>())
-                            .ToDictionary(
-                                version => version.Key,
-                                version => (IReadOnlyDictionary<string, string>)new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(version.Value ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase)),
-                                StringComparer.OrdinalIgnoreCase)),
-                    StringComparer.OrdinalIgnoreCase));
+            var languages = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var language in source)
+            {
+                if (language.Value == null)
+                    throw new InvalidOperationException("Versioned language maps cannot be null.");
+
+                var versions = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var version in language.Value)
+                {
+                    if (version.Value == null)
+                        throw new InvalidOperationException("Versioned field maps cannot be null.");
+
+                    AddNormalized(versions, version.Key, CopyFields(version.Value, "Versioned"), "Versioned versions");
+                }
+
+                AddNormalized(languages, language.Key, ReadOnly(versions), "Versioned languages");
+            }
+
+            return ReadOnly(languages);
         }
 
-        private static int ParseVersionKey(string version)
+        private static Dictionary<string, string> CopyMutableFields(IReadOnlyDictionary<string, string> source)
         {
-            if (string.Equals(version, FieldContainer.FirstVersionKey, StringComparison.OrdinalIgnoreCase))
-                return 1;
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in source)
+                fields.Add(field.Key, field.Value);
+            return fields;
+        }
 
-            if (string.Equals(version, FieldContainer.PublishedVersionKey, StringComparison.OrdinalIgnoreCase))
-                return int.MaxValue - 1;
+        private static void AddNormalized<T>(Dictionary<string, T> target, string key, T value, string scope)
+        {
+            if (key == null)
+                throw new InvalidOperationException(scope + " keys cannot be null.");
+            if (target.ContainsKey(key))
+                throw new InvalidOperationException(scope + " keys must be unique using ordinal case-insensitive comparison. Duplicate key: " + key);
+            target.Add(key, value);
+        }
 
-            if (string.Equals(version, FieldContainer.LatestVersionKey, StringComparison.OrdinalIgnoreCase))
-                return int.MaxValue;
+        private static IReadOnlyDictionary<TKey, TValue> ReadOnly<TKey, TValue>(Dictionary<TKey, TValue> source)
+        {
+            return new ReadOnlyDictionary<TKey, TValue>(source);
+        }
 
-            return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+        private static int? ParseNumericVersion(string version)
+        {
+            return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
                 ? parsed
-                : int.MinValue;
+                : (int?)null;
         }
     }
 }

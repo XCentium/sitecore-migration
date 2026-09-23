@@ -24,26 +24,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.6" />
-    <PackageReference Include="protobuf-net" Version="3.2.56" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="Source\SourceIndexState.cs" />
     <Compile Include="Source\FieldNormalizationSettings.cs" />
-    <Compile Include="Source\YamlMigrationServiceCollectionExtensions.cs" />
     <Compile Include="Source\YamlRepositoryOptions.cs" />
-    <Compile Include="Source\YamlRepositoryProvider.cs" />
     <Compile Include="Source\YamlSourceParser.cs" />
-    <Compile Include="Source\YamlRepository.cs" />
+    <Compile Include="V3\*.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 </Project>

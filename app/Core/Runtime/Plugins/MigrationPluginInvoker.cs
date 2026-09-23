@@ -1,169 +1,175 @@
-using Nevnet.Sitecore.Migration.Runtime.Instructions;
-using Nevnet.Sitecore.Migration.Sdk.Instructions;
-using Nevnet.Sitecore.Migration.Sdk.Plugins;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
+using Nevnet.Sitecore.Migration.Sdk;
+using Nevnet.Sitecore.Migration.Sdk.Plugins;
 
 namespace Nevnet.Sitecore.Migration.Runtime.Plugins
 {
     public static class MigrationPluginInvoker
     {
-        private static readonly object resolveLock = new object();
-        private static readonly HashSet<string> probeDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly object ResolveLock = new object();
+        private static readonly HashSet<string> ProbeDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static bool assemblyResolveHooked;
 
         public sealed class ResolvedEntryPoint
         {
-            public ResolvedEntryPoint(string name, Func<IMigrationBuilder, Task> configure)
+            internal ResolvedEntryPoint(
+                string name,
+                string description,
+                string declaringType,
+                string methodName,
+                bool signatureValid,
+                bool sdkCompatible,
+                string diagnostic,
+                Func<IMigrationJob, CancellationToken, Task> run)
             {
                 Name = name;
-                Configure = configure;
+                Description = description;
+                DeclaringType = declaringType;
+                MethodName = methodName;
+                SignatureValid = signatureValid;
+                SdkCompatible = sdkCompatible;
+                Diagnostic = diagnostic;
+                Run = run;
             }
 
             public string Name { get; }
-            public Func<IMigrationBuilder, Task> Configure { get; }
+            public string Description { get; }
+            public string DeclaringType { get; }
+            public string MethodName { get; }
+            public bool SignatureValid { get; }
+            public bool SdkCompatible { get; }
+            public string Diagnostic { get; }
+            public Func<IMigrationJob, CancellationToken, Task> Run { get; }
         }
 
-        public static Task<Func<IMigrationBuilder, Task>> ResolveAsync(string assemblyPath = null, string entryPoint = null)
+        public static Task<IReadOnlyList<ResolvedEntryPoint>> DiscoverAsync(string assemblyPath = null)
         {
-            var assemblies = ResolveAssemblies(assemblyPath).ToList();
-            if (assemblies.Count == 0)
-            {
-                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, entryPoint));
-            }
-
-            var candidateMethods = assemblies
-                .Where(assembly => assembly != null)
-                .SelectMany(assembly => FindCandidateMethods(assembly, entryPoint))
-                .ToList();
-
-            if (candidateMethods.Count == 0)
-            {
-                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, entryPoint));
-            }
-
-            if (candidateMethods.Count > 1 && string.IsNullOrWhiteSpace(entryPoint))
-            {
-                var names = string.Join(", ", candidateMethods.Select(method => method.DeclaringType.FullName + "." + method.Name));
-                throw new InvalidOperationException($"Multiple migration entry points were found. Specify --entry-point. Matches: {names}");
-            }
-
-            var method = candidateMethods[0];
-            return Task.FromResult(CreateConfigurator(method));
+            var entries = ResolveAssemblies(assemblyPath)
+                .SelectMany(assembly =>
+                {
+                    var compatibility = GetSdkCompatibility(assembly);
+                    if (!compatibility.referencesSdk)
+                        return Enumerable.Empty<ResolvedEntryPoint>();
+                    if (!compatibility.compatible)
+                        throw new InvalidOperationException(compatibility.diagnostic);
+                    return FindAttributedMethods(assembly)
+                        .Select(method => CreateEntry(method, compatibility.compatible, compatibility.diagnostic));
+                })
+                .OrderBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            return Task.FromResult((IReadOnlyList<ResolvedEntryPoint>)entries);
         }
 
-        public static Task<IReadOnlyList<ResolvedEntryPoint>> ResolveManyAsync(string assemblyPath, IEnumerable<string> entryPoints)
+        public static async Task<IReadOnlyList<ResolvedEntryPoint>> ResolveManyAsync(string assemblyPath, IEnumerable<string> entryPoints)
         {
             if (entryPoints == null)
                 throw new ArgumentNullException(nameof(entryPoints));
 
-            var requestedEntryPoints = entryPoints
-                .Where(entryPoint => !string.IsNullOrWhiteSpace(entryPoint))
-                .Select(entryPoint => entryPoint.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+            var requested = entryPoints
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim())
                 .ToArray();
+            if (requested.Length == 0)
+                throw new ArgumentException("At least one migration entry is required.", nameof(entryPoints));
 
-            if (requestedEntryPoints.Length == 0)
-                throw new ArgumentException("At least one migration entry point is required.", nameof(entryPoints));
-
-            var assemblies = ResolveAssemblies(assemblyPath).ToList();
-            if (assemblies.Count == 0)
-            {
+            var discovered = await DiscoverAsync(assemblyPath).ConfigureAwait(false);
+            if (discovered.Count == 0)
                 throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, null));
-            }
 
-            var candidateMethods = assemblies
-                .Where(assembly => assembly != null)
-                .SelectMany(assembly => FindCandidateMethods(assembly, null))
-                .ToList();
-
-            if (candidateMethods.Count == 0)
+            var result = new List<ResolvedEntryPoint>(requested.Length);
+            foreach (var name in requested)
             {
-                throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, null));
+                var matches = discovered.Where(entry => string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length == 0)
+                    throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, name));
+                if (matches.Length > 1)
+                    throw new InvalidOperationException($"Multiple migration entries are named '{name}'.");
+                if (!matches[0].SdkCompatible || !matches[0].SignatureValid)
+                    throw new InvalidOperationException(matches[0].Diagnostic);
+                result.Add(matches[0]);
             }
 
-            var resolved = new List<ResolvedEntryPoint>(requestedEntryPoints.Length);
-            foreach (var requestedEntryPoint in requestedEntryPoints)
-            {
-                var matches = candidateMethods
-                    .Where(method => IsMatch(GetMigrationEntryAttribute(method), method, requestedEntryPoint))
-                    .ToList();
-
-                if (matches.Count == 0)
-                    throw new InvalidOperationException(BuildNoEntryPointMessage(assemblyPath, requestedEntryPoint));
-
-                if (matches.Count > 1)
-                {
-                    var names = string.Join(", ", matches.Select(method => method.DeclaringType.FullName + "." + method.Name));
-                    throw new InvalidOperationException($"Multiple migration entry points were found for '{requestedEntryPoint}'. Specify a more specific name. Matches: {names}");
-                }
-
-                var method = matches[0];
-                var attribute = GetMigrationEntryAttribute(method);
-                resolved.Add(new ResolvedEntryPoint(attribute.Name, CreateConfigurator(method)));
-            }
-
-            return Task.FromResult((IReadOnlyList<ResolvedEntryPoint>)resolved);
+            return result;
         }
 
-        private static string BuildNoEntryPointMessage(string assemblyPath, string entryPoint)
+        private static ResolvedEntryPoint CreateEntry(MethodInfo method, bool sdkCompatible, string sdkDiagnostic)
         {
-            if (!string.IsNullOrWhiteSpace(assemblyPath))
-            {
-                var pluginPath = Path.GetFullPath(assemblyPath);
-                var target = string.IsNullOrWhiteSpace(entryPoint)
-                    ? "a migration entry point"
-                    : $"migration entry point '{entryPoint}'";
+            var attribute = method.GetCustomAttributes(typeof(MigrationEntryAttribute), false)
+                .OfType<MigrationEntryAttribute>()
+                .Single();
+            var signatureDiagnostic = ValidateSignature(method);
+            var signatureValid = signatureDiagnostic == null;
+            var diagnostic = !sdkCompatible ? sdkDiagnostic : signatureDiagnostic;
 
-                return $"No {target} was found in '{pluginPath}'.";
-            }
-
-            return "No migration entry point was found. Specify --plugin-assembly and --entry-point, or place a plugin DLL in the local plugins folder.";
+            return new ResolvedEntryPoint(
+                attribute.Name,
+                attribute.Description,
+                method.DeclaringType?.FullName ?? string.Empty,
+                method.Name,
+                signatureValid,
+                sdkCompatible,
+                diagnostic,
+                signatureValid && sdkCompatible ? (Func<IMigrationJob, CancellationToken, Task>)(async (job, cancellationToken) =>
+                {
+                    try
+                    {
+                        var task = method.Invoke(null, new object[] { job, cancellationToken }) as Task;
+                        if (task == null)
+                            throw new InvalidOperationException($"Migration entry '{attribute.Name}' returned a null task.");
+                        await task.ConfigureAwait(false);
+                    }
+                    catch (TargetInvocationException exception) when (exception.InnerException != null)
+                    {
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+                        throw;
+                    }
+                }) : null);
         }
 
-        private static Func<IMigrationBuilder, Task> CreateConfigurator(MethodInfo method)
+        private static string ValidateSignature(MethodInfo method)
         {
-            return async builder =>
+            var parameters = method.GetParameters();
+            if (!method.IsStatic || method.ContainsGenericParameters || method.ReturnType != typeof(Task) ||
+                parameters.Length != 2 || parameters[0].ParameterType != typeof(IMigrationJob) ||
+                parameters[1].ParameterType != typeof(CancellationToken))
             {
-                if (builder == null)
-                    throw new ArgumentNullException(nameof(builder));
+                return $"Migration entry '{method.DeclaringType?.FullName}.{method.Name}' must be a non-generic static method with signature " +
+                    "Task Method(IMigrationJob job, CancellationToken cancellationToken).";
+            }
 
-                var targetInstance = method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType);
-                var invoked = method.Invoke(targetInstance, new object[] { builder });
+            return null;
+        }
 
-                if (method.ReturnType == typeof(void))
-                    return;
+        private static (bool referencesSdk, bool compatible, string diagnostic) GetSdkCompatibility(Assembly assembly)
+        {
+            var hostName = typeof(IMigrationJob).Assembly.GetName();
+            var reference = assembly.GetReferencedAssemblies()
+                .FirstOrDefault(candidate => string.Equals(candidate.Name, hostName.Name, StringComparison.OrdinalIgnoreCase));
+            if (reference == null)
+                return (false, false, $"Assembly '{assembly.FullName}' does not reference '{hostName.Name}'.");
 
-                if (method.ReturnType == typeof(Task))
-                {
-                    var task = invoked as Task;
-                    if (task == null)
-                        throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' did not return a Task instance.");
+            if (reference.Version != null && hostName.Version != null && reference.Version != hostName.Version)
+            {
+                return (true, false,
+                    $"Assembly '{assembly.FullName}' references {hostName.Name} {reference.Version}; the host provides {hostName.Version}.");
+            }
 
-                    await task.ConfigureAwait(false);
-                    return;
-                }
+            return (true, true, null);
+        }
 
-                if (method.ReturnType == typeof(InstructionGenerator) || method.ReturnType == typeof(IMigrationBuilder))
-                    return;
-
-                if (IsTaskOfSupportedType(method.ReturnType))
-                {
-                    var task = invoked as Task;
-                    if (task == null)
-                        throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' did not return a compatible Task instance.");
-
-                    await task.ConfigureAwait(false);
-                    return;
-                }
-
-                throw new InvalidOperationException($"The migration entry point '{method.DeclaringType.FullName}.{method.Name}' returned an unsupported type.");
-            };
+        private static IEnumerable<MethodInfo> FindAttributedMethods(Assembly assembly)
+        {
+            foreach (var type in SafeGetTypes(assembly))
+            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance))
+                if (method.GetCustomAttributes(typeof(MigrationEntryAttribute), false).Length == 1)
+                    yield return method;
         }
 
         private static IEnumerable<Assembly> ResolveAssemblies(string assemblyPath)
@@ -173,48 +179,34 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
                 var pluginPath = Path.GetFullPath(assemblyPath);
                 if (!File.Exists(pluginPath))
                     throw new FileNotFoundException("The plugin assembly could not be found.", pluginPath);
-
                 RegisterProbeDirectory(Path.GetDirectoryName(pluginPath));
                 yield return Assembly.LoadFrom(pluginPath);
                 yield break;
             }
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (assembly == null || assembly.IsDynamic)
-                    continue;
-
-                if (seen.Add(assembly.FullName))
+                if (assembly != null && !assembly.IsDynamic && seen.Add(assembly.FullName))
                     yield return assembly;
-            }
 
-            var baseDir = AppContext.BaseDirectory;
-            if (!Directory.Exists(baseDir))
+            var pluginDirectory = Path.Combine(AppContext.BaseDirectory, "plugins");
+            if (!Directory.Exists(pluginDirectory))
                 yield break;
 
-            var pluginDir = Path.Combine(baseDir, "plugins");
-            if (!Directory.Exists(pluginDir))
-                yield break;
-
-            foreach (var file in Directory.EnumerateFiles(pluginDir, "*.dll", SearchOption.TopDirectoryOnly))
+            foreach (var path in Directory.EnumerateFiles(pluginDirectory, "*.dll", SearchOption.TopDirectoryOnly))
             {
                 Assembly assembly;
                 try
                 {
-                    RegisterProbeDirectory(Path.GetDirectoryName(file));
-                    assembly = Assembly.LoadFrom(file);
+                    RegisterProbeDirectory(Path.GetDirectoryName(path));
+                    assembly = Assembly.LoadFrom(path);
                 }
                 catch
                 {
                     continue;
                 }
 
-                if (assembly == null || assembly.IsDynamic)
-                    continue;
-
-                if (seen.Add(assembly.FullName))
+                if (assembly != null && !assembly.IsDynamic && seen.Add(assembly.FullName))
                     yield return assembly;
             }
         }
@@ -224,14 +216,11 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
             if (string.IsNullOrWhiteSpace(directory))
                 return;
 
-            lock (resolveLock)
+            lock (ResolveLock)
             {
-                if (!probeDirectories.Add(Path.GetFullPath(directory)))
-                    return;
-
+                ProbeDirectories.Add(Path.GetFullPath(directory));
                 if (assemblyResolveHooked)
                     return;
-
                 AppDomain.CurrentDomain.AssemblyResolve += ResolveMissingAssembly;
                 assemblyResolveHooked = true;
             }
@@ -239,124 +228,46 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
 
         private static Assembly ResolveMissingAssembly(object sender, ResolveEventArgs args)
         {
-            var assemblyName = new AssemblyName(args.Name).Name;
-            if (string.IsNullOrWhiteSpace(assemblyName))
-                return null;
+            var requested = new AssemblyName(args.Name);
+            var sdk = typeof(IMigrationJob).Assembly;
+            if (string.Equals(requested.Name, sdk.GetName().Name, StringComparison.OrdinalIgnoreCase))
+                return sdk;
 
-            if (IsFrameworkOnlyAssembly(assemblyName) && !IsDotNetFrameworkRuntime())
+            if (IsFrameworkOnlyAssembly(requested.Name) && !IsDotNetFrameworkRuntime())
+                throw new InvalidOperationException($"The plugin references '{requested.Name}', which requires the .NET Framework CLI host.");
+
+            var directories = new List<string>();
+            if (args.RequestingAssembly != null && !string.IsNullOrWhiteSpace(args.RequestingAssembly.Location))
+                directories.Add(Path.GetDirectoryName(args.RequestingAssembly.Location));
+            lock (ResolveLock)
+                directories.AddRange(ProbeDirectories);
+
+            foreach (var directory in directories.Where(value => !string.IsNullOrWhiteSpace(value)).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException(
-                    $"The plugin references '{assemblyName}', which is only available when the CLI runs on the .NET Framework host. " +
-                    "Use the net481 build of Migrate.exe or remove that dependency from the plugin.");
-            }
-
-            var candidateDirectories = new List<string>();
-            var requestingAssembly = args.RequestingAssembly;
-            var requestingDirectory = requestingAssembly == null
-                ? null
-                : Path.GetDirectoryName(requestingAssembly.Location);
-
-            lock (resolveLock)
-            {
-                if (!string.IsNullOrWhiteSpace(requestingDirectory))
-                    candidateDirectories.Add(Path.GetFullPath(requestingDirectory));
-
-                candidateDirectories.AddRange(probeDirectories);
-            }
-
-            foreach (var directory in candidateDirectories.Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                var candidatePath = Path.Combine(directory, assemblyName + ".dll");
-                if (!File.Exists(candidatePath))
+                var candidate = Path.Combine(directory, requested.Name + ".dll");
+                if (!File.Exists(candidate))
                     continue;
-
                 try
                 {
-                    return Assembly.LoadFrom(candidatePath);
+                    return Assembly.LoadFrom(candidate);
                 }
                 catch
                 {
-                    continue;
                 }
             }
 
             return null;
         }
 
-        private static bool IsFrameworkOnlyAssembly(string assemblyName)
+        private static bool IsFrameworkOnlyAssembly(string name)
         {
-            return string.Equals(assemblyName, "System.Web", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(assemblyName, "System.Web.Extensions", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(name, "System.Web", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "System.Web.Extensions", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsDotNetFrameworkRuntime()
         {
             return RuntimeInformation.FrameworkDescription.IndexOf(".NET Framework", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private static IEnumerable<MethodInfo> FindCandidateMethods(Assembly assembly, string entryPoint)
-        {
-            foreach (var type in SafeGetTypes(assembly))
-            {
-                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance))
-                {
-                    var attribute = method.GetCustomAttributes(typeof(MigrationEntryAttribute), false)
-                        .OfType<MigrationEntryAttribute>()
-                        .FirstOrDefault();
-
-                    if (attribute == null)
-                        continue;
-
-                    if (!IsMatch(attribute, method, entryPoint))
-                        continue;
-
-                    if (!IsValidSignature(method))
-                        continue;
-
-                    yield return method;
-                }
-            }
-        }
-
-        private static MigrationEntryAttribute GetMigrationEntryAttribute(MethodInfo method)
-        {
-            return method.GetCustomAttributes(typeof(MigrationEntryAttribute), false)
-                .OfType<MigrationEntryAttribute>()
-                .FirstOrDefault();
-        }
-
-        private static bool IsMatch(MigrationEntryAttribute attribute, MethodInfo method, string entryPoint)
-        {
-            if (string.IsNullOrWhiteSpace(entryPoint))
-                return true;
-
-            if (attribute.Name.Equals(entryPoint, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            if (method.Name.Equals(entryPoint, StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            return string.Equals(method.DeclaringType.FullName + "." + method.Name, entryPoint, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool IsValidSignature(MethodInfo method)
-        {
-            return method.GetParameters().Length == 1
-                && method.GetParameters()[0].ParameterType == typeof(IMigrationBuilder)
-                && (method.ReturnType == typeof(void)
-                    || method.ReturnType == typeof(Task)
-                    || method.ReturnType == typeof(InstructionGenerator)
-                    || method.ReturnType == typeof(IMigrationBuilder)
-                    || IsTaskOfSupportedType(method.ReturnType));
-        }
-
-        private static bool IsTaskOfSupportedType(Type returnType)
-        {
-            return returnType != null
-                && returnType.IsGenericType
-                && returnType.GetGenericTypeDefinition() == typeof(Task<>)
-                && (returnType.GetGenericArguments()[0] == typeof(InstructionGenerator)
-                    || returnType.GetGenericArguments()[0] == typeof(IMigrationBuilder));
         }
 
         private static IEnumerable<Type> SafeGetTypes(Assembly assembly)
@@ -365,10 +276,18 @@ namespace Nevnet.Sitecore.Migration.Runtime.Plugins
             {
                 return assembly.GetTypes();
             }
-            catch (ReflectionTypeLoadException ex)
+            catch (ReflectionTypeLoadException exception)
             {
-                return ex.Types.Where(type => type != null);
+                return exception.Types.Where(type => type != null);
             }
+        }
+
+        private static string BuildNoEntryPointMessage(string assemblyPath, string entryPoint)
+        {
+            var target = string.IsNullOrWhiteSpace(entryPoint) ? "a migration entry" : $"migration entry '{entryPoint}'";
+            return string.IsNullOrWhiteSpace(assemblyPath)
+                ? $"No {target} was found in loaded assemblies or the local plugins directory."
+                : $"No {target} was found in '{Path.GetFullPath(assemblyPath)}'.";
         }
     }
 }

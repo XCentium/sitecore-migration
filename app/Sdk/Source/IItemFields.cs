@@ -8,6 +8,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         IReadOnlyDictionary<string, string> Shared { get; }
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Unversioned { get; }
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> Versioned { get; }
+        IReadOnlyDictionary<string, string> PublishedVersions { get; }
 
         string this[string fieldName] { get; }
 
@@ -22,6 +23,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Source
         string GetUnversioned(string language, string field, string defaultValue = null);
         string GetVersioned(string language, int version, string field, string defaultValue = null);
         string GetVersioned(string language, string version, string field, string defaultValue = null);
+        string GetLatestVersion(string language, string field, string defaultValue = null);
         string GetValue(string fieldName, string language = null, int? version = null, string defaultValue = null);
         IFieldContainerSelector Project();
         FieldContainer ToFieldContainer();

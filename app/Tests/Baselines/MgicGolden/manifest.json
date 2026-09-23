@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "capturedUtc": "2026-09-20T16:03:58.2038003Z",
+  "corpus": "D:\\Projects\\MGIC\\Migration\\items",
+  "corpusYamlFileCount": 25798,
+  "command": "migrate generate -s <MGIC corpus> -a <MGIC net481 plugin> -e MgicContent,MgicTraining,MgicDataV2 -o <unique temp directory>",
+  "cliSha256": "F2BC9518BA6D050A5979C6AC5D8090158CD38FECD9F9B19F597195E217E44EEF",
+  "pluginSha256": "C29410B7CF90F13DAD4CC65EAB01E9A5BE18EAD38A8CB00B4C9337428E2F8641",
+  "outputs": [
+    {
+      "file": "MgicContent.ndjson",
+      "bytes": 1804452,
+      "lines": 3974,
+      "sha256": "E5644CF2728CAE4BD30E5315232AB5A74D99F40F6E52D50A015D295D5CAAD7F2"
+    },
+    {
+      "file": "MgicTraining.ndjson",
+      "bytes": 496369,
+      "lines": 816,
+      "sha256": "938FF441C24EC62E5A258FC12C7464CAF7ADE715F92A31777F8F02AA28CEFE6C"
+    },
+    {
+      "file": "MgicDataV2.ndjson",
+      "bytes": 729018,
+      "lines": 2081,
+      "sha256": "054CC4C53C908994B56F295C0786048A725C78448D0E5DCC1862BB73FB936361"
+    }
+  ]
+}

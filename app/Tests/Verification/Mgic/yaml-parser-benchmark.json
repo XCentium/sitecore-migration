@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "measuredUtc": "2026-09-20T17:54:17.9339096Z",
+  "runtime": "8.0.31",
+  "corpus": "D:\\Projects\\MGIC\\Migration\\items",
+  "measurements": [
+    {
+      "name": "small-full",
+      "iterations": 50,
+      "itemCount": 50,
+      "elapsedMilliseconds": 6.3255,
+      "itemsPerSecond": 7904.513477195478,
+      "allocatedBytes": 751880,
+      "allocatedBytesPerItem": 15037
+    },
+    {
+      "name": "multilingual-full",
+      "iterations": 30,
+      "itemCount": 30,
+      "elapsedMilliseconds": 9.2494,
+      "itemsPerSecond": 3243.4536294246113,
+      "allocatedBytes": 745120,
+      "allocatedBytesPerItem": 24837
+    },
+    {
+      "name": "large-blob-skipped",
+      "iterations": 5,
+      "itemCount": 5,
+      "elapsedMilliseconds": 26.271,
+      "itemsPerSecond": 190.32393133112558,
+      "allocatedBytes": 22028624,
+      "allocatedBytesPerItem": 4405724
+    },
+    {
+      "name": "large-blob-requested",
+      "iterations": 5,
+      "itemCount": 5,
+      "elapsedMilliseconds": 27.8181,
+      "itemsPerSecond": 179.7390907358878,
+      "allocatedBytes": 33629208,
+      "allocatedBytesPerItem": 6725841
+    },
+    {
+      "name": "corpus-headers",
+      "iterations": 1,
+      "itemCount": 25798,
+      "elapsedMilliseconds": 3127.5179,
+      "itemsPerSecond": 8248.713780343192,
+      "allocatedBytes": 340873720,
+      "allocatedBytesPerItem": 13213
+    }
+  ]
+}

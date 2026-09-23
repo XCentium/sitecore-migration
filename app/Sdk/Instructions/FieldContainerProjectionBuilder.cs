@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Nevnet.Sitecore.Migration.Sdk.Source;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 {
     public sealed class FieldContainerBuilder : IFieldContainerSelector, IFieldContainerTransform
     {
-        private const string WorkflowStateField = "__Workflow state";
-        private const string NeverPublishField = "__Never publish";
         private enum VersionSelectionMode
         {
             None,
@@ -18,17 +15,38 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         }
 
         private readonly FieldContainer source;
+        private readonly IReadOnlyDictionary<string, string> snapshotShared;
+        private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> snapshotUnversioned;
+        private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> snapshotVersioned;
         private readonly Dictionary<string, HashSet<string>> languageVersions = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> globalVersions = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<Action<FieldContainer>> operations = new();
         private bool includeShared = true;
         private VersionSelectionMode selectionMode;
-        private IPathContext publishedContext;
+        private readonly IReadOnlyDictionary<string, string> publishedVersions;
         private bool hasGlobalVersions;
 
         public FieldContainerBuilder(FieldContainer source)
+            : this(source, null)
+        {
+        }
+
+        internal FieldContainerBuilder(FieldContainer source, IReadOnlyDictionary<string, string> publishedVersions)
         {
             this.source = source?.Clone() ?? new FieldContainer();
+            this.publishedVersions = CopyPublishedVersions(publishedVersions);
+        }
+
+        internal FieldContainerBuilder(
+            IReadOnlyDictionary<string, string> shared,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> unversioned,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> versioned,
+            IReadOnlyDictionary<string, string> publishedVersions)
+        {
+            snapshotShared = shared ?? throw new ArgumentNullException(nameof(shared));
+            snapshotUnversioned = unversioned ?? throw new ArgumentNullException(nameof(unversioned));
+            snapshotVersioned = versioned ?? throw new ArgumentNullException(nameof(versioned));
+            this.publishedVersions = CopyPublishedVersions(publishedVersions);
         }
 
         public IFieldContainerSelector ForLanguage(string language, params int[] versions)
@@ -123,9 +141,8 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
-        public IFieldContainerTransform Published(IPathContext context)
+        public IFieldContainerTransform Published()
         {
-            publishedContext = context;
             selectionMode = VersionSelectionMode.Published;
             return this;
         }
@@ -180,7 +197,17 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             if (renameMap == null || renameMap.Count == 0)
                 return this;
 
-            operations.Add(container => RenameFields(container, renameMap));
+            var normalizedMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rename in renameMap)
+            {
+                if (rename.Key == null)
+                    throw new ArgumentException("Rename-map keys cannot be null.", nameof(renameMap));
+                if (normalizedMap.ContainsKey(rename.Key))
+                    throw new ArgumentException("Rename-map keys must be unique using ordinal case-insensitive comparison.", nameof(renameMap));
+                normalizedMap.Add(rename.Key, rename.Value);
+            }
+
+            operations.Add(container => RenameFields(container, normalizedMap));
             return this;
         }
 
@@ -242,6 +269,18 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return this;
         }
 
+        public IFieldContainerTransform SetLatestVersion(string lang, string field, string value)
+        {
+            operations.Add(container => container.SetLatestVersion(lang, field, value));
+            return this;
+        }
+
+        public IFieldContainerTransform SetPublishedVersion(string lang, string field, string value)
+        {
+            operations.Add(container => container.SetPublishedVersion(lang, field, value));
+            return this;
+        }
+
         public IFieldContainerTransform Compute(Action<FieldContainer> action)
         {
             if (action != null)
@@ -252,11 +291,12 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer Build()
         {
-            if (selectionMode == VersionSelectionMode.Published && publishedContext == null)
-                throw new InvalidOperationException("Published selection requires Published(context).");
+            var target = source == null
+                ? MaterializeSnapshot()
+                : source.Clone();
 
-            var target = source.Clone();
-            ApplySelection(target, publishedContext);
+            if (source != null)
+                ApplySelection(target);
 
             foreach (var operation in operations)
                 operation(target);
@@ -264,7 +304,128 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return target.Prune();
         }
 
-        private void ApplySelection(FieldContainer target, IPathContext context)
+        private FieldContainer MaterializeSnapshot()
+        {
+            var target = new FieldContainer();
+            if (includeShared && snapshotShared.Count > 0)
+                target.Shared = CopyFields(snapshotShared);
+
+            var hasLanguageSelection = languageVersions.Count > 0;
+            foreach (var language in snapshotUnversioned)
+            {
+                if (hasLanguageSelection && !languageVersions.ContainsKey(language.Key))
+                    continue;
+
+                if (language.Value == null)
+                    throw new InvalidOperationException("Unversioned field maps cannot be null.");
+
+                target.Unversioned ??= new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+                target.Unversioned.Add(language.Key, CopyFields(language.Value));
+            }
+
+            foreach (var language in snapshotVersioned)
+            {
+                if (hasLanguageSelection && !languageVersions.ContainsKey(language.Key))
+                    continue;
+                if (language.Value == null)
+                    throw new InvalidOperationException("Versioned language maps cannot be null.");
+
+                var selectedVersions = SelectSnapshotVersions(language.Key, language.Value);
+                if (selectedVersions.Count == 0)
+                    continue;
+
+                var versions = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var version in selectedVersions)
+                {
+                    if (version.Value == null)
+                        throw new InvalidOperationException("Versioned field maps cannot be null.");
+                    versions.Add(version.Key, CopyFields(version.Value));
+                }
+
+                target.Versioned ??= new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
+                target.Versioned.Add(language.Key, versions);
+            }
+
+            return target;
+        }
+
+        private IReadOnlyList<KeyValuePair<string, IReadOnlyDictionary<string, string>>> SelectSnapshotVersions(
+            string language,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> versions)
+        {
+            var candidates = new List<KeyValuePair<string, IReadOnlyDictionary<string, string>>>();
+            languageVersions.TryGetValue(language, out var selectedForLanguage);
+
+            foreach (var version in versions)
+            {
+                if (selectedForLanguage != null && !selectedForLanguage.Contains(version.Key))
+                    continue;
+                if (hasGlobalVersions && !globalVersions.Contains(version.Key))
+                    continue;
+                candidates.Add(version);
+            }
+
+            if (selectionMode == VersionSelectionMode.Published)
+            {
+                if (!publishedVersions.TryGetValue(language, out var publishedVersion))
+                    return Array.Empty<KeyValuePair<string, IReadOnlyDictionary<string, string>>>();
+
+                return candidates
+                    .Where(version => string.Equals(version.Key, publishedVersion, StringComparison.OrdinalIgnoreCase))
+                    .Take(1)
+                    .ToList();
+            }
+
+            if (selectionMode == VersionSelectionMode.Latest || selectionMode == VersionSelectionMode.First)
+            {
+                var ordered = candidates
+                    .Select(version => new { Version = version, Number = ParseVersionKey(version.Key) })
+                    .Where(version => version.Number > int.MinValue)
+                    .OrderBy(version => version.Number);
+                var selected = selectionMode == VersionSelectionMode.Latest
+                    ? ordered.LastOrDefault()
+                    : ordered.FirstOrDefault();
+
+                return selected == null
+                    ? Array.Empty<KeyValuePair<string, IReadOnlyDictionary<string, string>>>()
+                    : new[] { selected.Version };
+            }
+
+            return candidates;
+        }
+
+        private static Dictionary<string, string> CopyFields(IReadOnlyDictionary<string, string> sourceFields)
+        {
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in sourceFields)
+            {
+                if (field.Key == null)
+                    throw new InvalidOperationException("Field names cannot be null.");
+                if (fields.ContainsKey(field.Key))
+                    throw new InvalidOperationException("Field names must be unique using ordinal case-insensitive comparison.");
+                fields.Add(field.Key, field.Value);
+            }
+            return fields;
+        }
+
+        private static IReadOnlyDictionary<string, string> CopyPublishedVersions(IReadOnlyDictionary<string, string> sourceVersions)
+        {
+            var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (sourceVersions == null)
+                return versions;
+
+            foreach (var version in sourceVersions)
+            {
+                if (version.Key == null)
+                    throw new InvalidOperationException("Published-version languages cannot be null.");
+                if (versions.ContainsKey(version.Key))
+                    throw new InvalidOperationException("Published-version languages must be unique using ordinal case-insensitive comparison.");
+                versions.Add(version.Key, version.Value);
+            }
+            return versions;
+        }
+
+        private void ApplySelection(FieldContainer target)
         {
             if (!includeShared)
                 target.Shared = null;
@@ -321,7 +482,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
                     }
 
                     versions = selectionMode == VersionSelectionMode.Published
-                        ? SelectPublishedVersion(context, versions)
+                        ? SelectPublishedVersion(language, versions)
                         : ApplyVersionSelection(versions);
 
                     if (versions.Count == 0)
@@ -376,66 +537,23 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
                 };
         }
 
-        private Dictionary<string, Dictionary<string, string>> SelectPublishedVersion(IPathContext context, Dictionary<string, Dictionary<string, string>> versions)
+        private Dictionary<string, Dictionary<string, string>> SelectPublishedVersion(
+            string language,
+            Dictionary<string, Dictionary<string, string>> versions)
         {
             if (versions == null || versions.Count == 0)
                 return versions;
 
-            var orderedVersions = versions
-                .Select(version => new { version.Key, Number = ParseVersionKey(version.Key), Fields = version.Value })
-                .Where(version => version.Number > int.MinValue)
-                .OrderByDescending(version => version.Number)
-                .ToList();
-
-            foreach (var version in orderedVersions)
+            if (publishedVersions.TryGetValue(language, out var version) &&
+                versions.TryGetValue(version, out var fields))
             {
-                if (IsPublishedVersion(context, version.Key, version.Fields))
+                return new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
                 {
-                    return new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        [version.Key] = version.Fields
-                    };
-                }
+                    [version] = fields
+                };
             }
 
             return new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
-        }
-
-        private bool IsPublishedVersion(IPathContext context, string version, Dictionary<string, string> versionFields)
-        {
-            if (versionFields == null || versionFields.Count == 0)
-                return false;
-
-            if (versionFields.TryGetValue(NeverPublishField, out var neverPublish) && IsTruthy(neverPublish))
-                return false;
-
-            if (!versionFields.TryGetValue(WorkflowStateField, out var workflowState) || string.IsNullOrWhiteSpace(workflowState))
-                return true;
-
-            if (context?.SourceItem?.Repository == null)
-                return false;
-
-            if (!Guid.TryParse(workflowState.Trim('{', '}', '"', '\''), out var stateId))
-                return false;
-
-            if (!context.SourceItem.Repository.TryGetFinalState(stateId, out var isFinal))
-            {
-                var itemPath = context?.Path ?? context?.SourceItem?.Path ?? string.Empty;
-                throw new InvalidOperationException($"Published selection requires workflow state '{workflowState}' to exist in the source index for item '{itemPath}' version '{version}'.");
-            }
-
-            return isFinal;
-        }
-
-        private static bool IsTruthy(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return false;
-
-            return value.Equals("1", StringComparison.OrdinalIgnoreCase)
-                || value.Equals("true", StringComparison.OrdinalIgnoreCase)
-                || value.Equals("yes", StringComparison.OrdinalIgnoreCase)
-                || value.Equals("on", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void RenameFields(FieldContainer container, IDictionary<string, string> renameMap)

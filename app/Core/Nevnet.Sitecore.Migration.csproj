@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <OutputType>Library</OutputType>
-    <RootNamespace>Nevnet.Sitecore.Migration</RootNamespace>
-    <AssemblyName>Nevnet.Sitecore.Migration</AssemblyName>
+    <RootNamespace>Nevnet.Sitecore.Migration.Runtime</RootNamespace>
+    <AssemblyName>Nevnet.Sitecore.Migration.Runtime</AssemblyName>
     <LangVersion>11.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -23,40 +23,17 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.6" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.6" />
-    <PackageReference Include="System.Threading.Channels" Version="10.0.6" />
+    <PackageReference Include="protobuf-net" Version="3.2.56" />
     <PackageReference Include="System.Text.Json" Version="10.0.6" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
-    <ProjectReference Include="..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="Runtime\MigrationGenerationOptions.cs" />
-    <Compile Include="Runtime\MigrationIndexOptions.cs" />
-    <Compile Include="Runtime\MigrationSession.cs" />
-    <Compile Include="Runtime\MigrationSessionOptions.cs" />
-    <Compile Include="Runtime\MigrationRuntime.cs" />
-    <Compile Include="Hosting\MigrationApp.cs" />
-    <Compile Include="Hosting\MigrationAppOptions.cs" />
-    <Compile Include="Hosting\MigrationAppServiceCollectionExtensions.cs" />
-    <Compile Include="Hosting\MigrationBatchEntry.cs" />
-    <Compile Include="Hosting\MigrationBatchOptions.cs" />
+    <Compile Include="Runtime\V3\**\*.cs" />
     <Compile Include="Runtime\Plugins\MigrationPluginInvoker.cs" />
-    <Compile Include="Runtime\Instructions\InstructionGenerator.cs" />
-    <Compile Include="Runtime\Instructions\InstructionPlan.cs" />
-    <Compile Include="Runtime\Instructions\ItemScopeEnumerator.cs" />
-    <Compile Include="Runtime\Instructions\PathContext.cs" />
-    <Compile Include="Runtime\Instructions\RootBuilder.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="Runtime\Tasks\Instructions\GenerateInstructionsTask.cs" />
-    <Compile Include="Runtime\Tasks\Source\BuildIndexTask.cs" />
   </ItemGroup>
 </Project>

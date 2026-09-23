@@ -1,0 +1,254 @@
+{
+  "schemaVersion": 1,
+  "verifiedUtc": "2026-09-20T17:50:05.7723059Z",
+  "hostFramework": "net481",
+  "configuration": "Debug",
+  "corpusPath": "D:\\Projects\\MGIC\\Migration\\items",
+  "corpusYamlFileCount": 25798,
+  "outputRoot": "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1",
+  "timingsMilliseconds": {
+    "indexBuild": 6987,
+    "scanGenerate": 5788,
+    "persistedGenerate": 2856
+  },
+  "index": {
+    "path": "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\mgic.index",
+    "provider": "yaml",
+    "repositoryAlias": "source",
+    "itemCount": 25798
+  },
+  "scan": [
+    {
+      "name": "MgicContent",
+      "validated": false,
+      "instructionCount": 3974,
+      "outputPaths": [
+        "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\scan\\MgicContent.ndjson"
+      ],
+      "elapsedMilliseconds": 1271,
+      "fieldCaches": {
+        "source": {
+          "hits": 0,
+          "misses": 1269,
+          "sharedLoads": 0,
+          "providerLoads": 1269,
+          "evictions": 0,
+          "oversizedValues": 0,
+          "retainedBytes": 5691606,
+          "peakRetainedBytes": 5691606,
+          "configuredLimitBytes": null
+        }
+      },
+      "providerDiagnostics": {
+        "source": {
+          "requestCount": 0,
+          "retryCount": 0,
+          "throttleCount": 0,
+          "timeoutCount": 0,
+          "cancellationCount": 0,
+          "upstreamEnumerationCount": 0,
+          "activeRequests": 0,
+          "peakConcurrentRequests": 0
+        }
+      }
+    },
+    {
+      "name": "MgicTraining",
+      "validated": false,
+      "instructionCount": 816,
+      "outputPaths": [
+        "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\scan\\MgicTraining.ndjson"
+      ],
+      "elapsedMilliseconds": 168,
+      "fieldCaches": {
+        "source": {
+          "hits": 27,
+          "misses": 1396,
+          "sharedLoads": 0,
+          "providerLoads": 1396,
+          "evictions": 0,
+          "oversizedValues": 0,
+          "retainedBytes": 6765356,
+          "peakRetainedBytes": 6765356,
+          "configuredLimitBytes": null
+        }
+      },
+      "providerDiagnostics": {
+        "source": {
+          "requestCount": 0,
+          "retryCount": 0,
+          "throttleCount": 0,
+          "timeoutCount": 0,
+          "cancellationCount": 0,
+          "upstreamEnumerationCount": 0,
+          "activeRequests": 0,
+          "peakConcurrentRequests": 0
+        }
+      }
+    },
+    {
+      "name": "MgicDataV2",
+      "validated": false,
+      "instructionCount": 2081,
+      "outputPaths": [
+        "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\scan\\MgicDataV2.ndjson"
+      ],
+      "elapsedMilliseconds": 502,
+      "fieldCaches": {
+        "source": {
+          "hits": 407,
+          "misses": 2113,
+          "sharedLoads": 0,
+          "providerLoads": 2113,
+          "evictions": 0,
+          "oversizedValues": 0,
+          "retainedBytes": 9336528,
+          "peakRetainedBytes": 9336528,
+          "configuredLimitBytes": null
+        }
+      },
+      "providerDiagnostics": {
+        "source": {
+          "requestCount": 0,
+          "retryCount": 0,
+          "throttleCount": 0,
+          "timeoutCount": 0,
+          "cancellationCount": 0,
+          "upstreamEnumerationCount": 0,
+          "activeRequests": 0,
+          "peakConcurrentRequests": 0
+        }
+      }
+    }
+  ],
+  "persisted": [
+    {
+      "name": "MgicContent",
+      "validated": false,
+      "instructionCount": 3974,
+      "outputPaths": [
+        "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\persisted\\MgicContent.ndjson"
+      ],
+      "elapsedMilliseconds": 1212,
+      "fieldCaches": {
+        "source": {
+          "hits": 0,
+          "misses": 1269,
+          "sharedLoads": 0,
+          "providerLoads": 1269,
+          "evictions": 0,
+          "oversizedValues": 0,
+          "retainedBytes": 5691606,
+          "peakRetainedBytes": 5691606,
+          "configuredLimitBytes": null
+        }
+      },
+      "providerDiagnostics": {
+        "source": {
+          "requestCount": 0,
+          "retryCount": 0,
+          "throttleCount": 0,
+          "timeoutCount": 0,
+          "cancellationCount": 0,
+          "upstreamEnumerationCount": 0,
+          "activeRequests": 0,
+          "peakConcurrentRequests": 0
+        }
+      }
+    },
+    {
+      "name": "MgicTraining",
+      "validated": false,
+      "instructionCount": 816,
+      "outputPaths": [
+        "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\persisted\\MgicTraining.ndjson"
+      ],
+      "elapsedMilliseconds": 140,
+      "fieldCaches": {
+        "source": {
+          "hits": 27,
+          "misses": 1396,
+          "sharedLoads": 0,
+          "providerLoads": 1396,
+          "evictions": 0,
+          "oversizedValues": 0,
+          "retainedBytes": 6765356,
+          "peakRetainedBytes": 6765356,
+          "configuredLimitBytes": null
+        }
+      },
+      "providerDiagnostics": {
+        "source": {
+          "requestCount": 0,
+          "retryCount": 0,
+          "throttleCount": 0,
+          "timeoutCount": 0,
+          "cancellationCount": 0,
+          "upstreamEnumerationCount": 0,
+          "activeRequests": 0,
+          "peakConcurrentRequests": 0
+        }
+      }
+    },
+    {
+      "name": "MgicDataV2",
+      "validated": false,
+      "instructionCount": 2081,
+      "outputPaths": [
+        "C:\\Users\\Andrew\\AppData\\Local\\Temp\\Nevnet.Sitecore.Migration\\reference-runs\\b3af892c79b34b749ca682ebefd6eba1\\persisted\\MgicDataV2.ndjson"
+      ],
+      "elapsedMilliseconds": 476,
+      "fieldCaches": {
+        "source": {
+          "hits": 407,
+          "misses": 2113,
+          "sharedLoads": 0,
+          "providerLoads": 2113,
+          "evictions": 0,
+          "oversizedValues": 0,
+          "retainedBytes": 9336528,
+          "peakRetainedBytes": 9336528,
+          "configuredLimitBytes": null
+        }
+      },
+      "providerDiagnostics": {
+        "source": {
+          "requestCount": 0,
+          "retryCount": 0,
+          "throttleCount": 0,
+          "timeoutCount": 0,
+          "cancellationCount": 0,
+          "upstreamEnumerationCount": 0,
+          "activeRequests": 0,
+          "peakConcurrentRequests": 0
+        }
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "file": "MgicContent.ndjson",
+      "lines": 3974,
+      "sha256": "F87314417332E933473F038743AE0D6F7929718F35C560B5C3CD5FDDC0CD0C22",
+      "persistedSha256": "F87314417332E933473F038743AE0D6F7929718F35C560B5C3CD5FDDC0CD0C22",
+      "scanMatchesPersisted": true,
+      "matchesGoldenSemantically": true
+    },
+    {
+      "file": "MgicTraining.ndjson",
+      "lines": 816,
+      "sha256": "4C5D1B837E3F90A427F6D0058C33BF35AC64FCCEDB50EF9482B4452B5ACBEE82",
+      "persistedSha256": "4C5D1B837E3F90A427F6D0058C33BF35AC64FCCEDB50EF9482B4452B5ACBEE82",
+      "scanMatchesPersisted": true,
+      "matchesGoldenSemantically": true
+    },
+    {
+      "file": "MgicDataV2.ndjson",
+      "lines": 2081,
+      "sha256": "E44DCF8F41A79A63E434F4D180A8BFE98A24842FDCC629BFFB675CA9C186D584",
+      "persistedSha256": "E44DCF8F41A79A63E434F4D180A8BFE98A24842FDCC629BFFB675CA9C186D584",
+      "scanMatchesPersisted": true,
+      "matchesGoldenSemantically": true
+    }
+  ]
+}

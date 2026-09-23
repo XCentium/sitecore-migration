@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net481;net8.0</TargetFrameworks>
+    <RootNamespace>Nevnet.Sitecore.Migration.Cli.Tests</RootNamespace>
+    <AssemblyName>Nevnet.Sitecore.Migration.Cli.Tests</AssemblyName>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.4.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Cli\Nevnet.Sitecore.Migration.Cli.csproj" />
+    <ProjectReference Include="..\..\Core\Nevnet.Sitecore.Migration.csproj" />
+    <ProjectReference Include="..\..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
+    <ProjectReference Include="..\..\Yaml\Nevnet.Sitecore.Migration.Yaml.csproj" />
+    <ProjectReference Include="..\TestSupport\Nevnet.Sitecore.Migration.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

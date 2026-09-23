@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>Nevnet.Sitecore.Migration.TestSupport</RootNamespace>
+    <AssemblyName>Nevnet.Sitecore.Migration.TestSupport</AssemblyName>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Sdk\Nevnet.Sitecore.Migration.Sdk.csproj" />
+  </ItemGroup>
+</Project>

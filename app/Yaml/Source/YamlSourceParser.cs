@@ -1,177 +1,573 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
+
+[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Yaml.Tests")]
+[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Yaml.Benchmarks")]
 
 namespace Nevnet.Sitecore.Migration.Yaml.Source
 {
     internal sealed class YamlSourceParser
     {
-        public async Task<ParsedYamlItem> ParseHeaderAsync(string filePath)
+        public async Task<ParsedYamlItem> ParseHeaderAsync(string filePath, CancellationToken cancellationToken = default)
         {
-            using (var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true))
-            using (var reader = new StreamReader(file))
+            using (var file = OpenFile(filePath))
+            using (var reader = new StreamReader(file, detectEncodingFromByteOrderMarks: true))
             {
-                var cursor = await LineCursor.CreateAsync(reader).ConfigureAwait(false);
-                var item = new ParsedYamlItem { FilePath = filePath };
-
-                while (!cursor.End)
-                {
-                    await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                    if (cursor.End)
-                        break;
-
-                    var line = cursor.Current;
-                    if (line == null)
-                        break;
-
-                    if (Indent(line) != 0)
-                    {
-                        await cursor.AdvanceAsync().ConfigureAwait(false);
-                        continue;
-                    }
-
-                    var (key, value) = SplitKeyValue(line);
-                    switch (key)
-                    {
-                        case "ID":
-                            item.Id = ParseGuid(value);
-                            break;
-                        case "Parent":
-                            item.ParentId = ParseGuid(value);
-                            break;
-                        case "Template":
-                            item.TemplateId = ParseGuid(value);
-                            break;
-                        case "Path":
-                            item.Path = Unquote(value);
-                            item.Name = GetLeafName(item.Path, filePath);
-                            break;
-                        case "SharedFields":
-                        case "Languages":
-                            return FinalizeHeader(item, filePath);
-                    }
-
-                    await cursor.AdvanceAsync().ConfigureAwait(false);
-                }
-            }
-
-            return FinalizeHeader(new ParsedYamlItem { FilePath = filePath }, filePath);
-        }
-
-        public async Task<ParsedYamlItem> ParseAsync(string filePath, bool includeBlobValues = false)
-        {
-            using (var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true))
-            using (var reader = new StreamReader(file))
-            {
-                var cursor = await LineCursor.CreateAsync(reader).ConfigureAwait(false);
-                var item = new ParsedYamlItem { FilePath = filePath };
-
-                while (!cursor.End)
-                {
-                    await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                    if (cursor.End)
-                        break;
-
-                    var line = cursor.Current;
-                    if (line == null)
-                        break;
-
-                    if (Indent(line) != 0)
-                    {
-                        await cursor.AdvanceAsync().ConfigureAwait(false);
-                        continue;
-                    }
-
-                    var (key, value) = SplitKeyValue(line);
-                    switch (key)
-                    {
-                        case "ID":
-                            item.Id = ParseGuid(value);
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            break;
-                        case "Parent":
-                            item.ParentId = ParseGuid(value);
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            break;
-                        case "Template":
-                            item.TemplateId = ParseGuid(value);
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            break;
-                        case "Path":
-                            item.Path = Unquote(value);
-                            item.Name = GetLeafName(item.Path, filePath);
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            break;
-                        case "SharedFields":
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            item.SharedFields = await ParseFieldsAsync(cursor, 0, includeBlobValues).ConfigureAwait(false);
-                            break;
-                        case "Languages":
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            item.Languages = await ParseLanguagesAsync(cursor, 0, includeBlobValues).ConfigureAwait(false);
-                            break;
-                        default:
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            break;
-                    }
-                }
-
-                return FinalizeHeader(item, filePath);
+                var cursor = await LineCursor.CreateAsync(reader, filePath, cancellationToken).ConfigureAwait(false);
+                return await ParseItemAsync(cursor, filePath, headerOnly: true, includeBlobValues: false).ConfigureAwait(false);
             }
         }
 
-        public async Task<string> ParseBlobValueAsync(string filePath, string language = null, string version = null)
+        public async Task<ParsedYamlItem> ParseAsync(
+            string filePath,
+            bool includeBlobValues = false,
+            CancellationToken cancellationToken = default)
         {
-            using (var file = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, useAsync: true))
-            using (var reader = new StreamReader(file))
+            using (var file = OpenFile(filePath))
+            using (var reader = new StreamReader(file, detectEncodingFromByteOrderMarks: true))
             {
-                var cursor = await LineCursor.CreateAsync(reader).ConfigureAwait(false);
+                var cursor = await LineCursor.CreateAsync(reader, filePath, cancellationToken).ConfigureAwait(false);
+                return await ParseItemAsync(cursor, filePath, headerOnly: false, includeBlobValues).ConfigureAwait(false);
+            }
+        }
 
-                while (!cursor.End)
+        public async Task<string> ParseBlobValueAsync(
+            string filePath,
+            string language = null,
+            string version = null,
+            CancellationToken cancellationToken = default)
+        {
+            var item = await ParseAsync(filePath, includeBlobValues: true, cancellationToken).ConfigureAwait(false);
+
+            var shared = item.SharedFields.FirstOrDefault(IsPopulatedBlob);
+            if (shared != null)
+                return shared.Value;
+
+            foreach (var parsedLanguage in item.Languages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!IsLanguageMatch(parsedLanguage.Language, language))
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(version))
                 {
-                    await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                    if (cursor.End)
-                        break;
+                    var unversioned = parsedLanguage.Fields.FirstOrDefault(IsPopulatedBlob);
+                    if (unversioned != null)
+                        return unversioned.Value;
+                }
 
-                    var line = cursor.Current;
-                    if (line == null)
-                        break;
-
-                    if (Indent(line) != 0)
-                    {
-                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                foreach (var parsedVersion in parsedLanguage.Versions)
+                {
+                    if (!IsVersionMatch(parsedVersion.Version, version))
                         continue;
-                    }
 
-                    var (key, value) = SplitKeyValue(line);
-                    var handled = false;
-                    switch (key)
-                    {
-                        case "SharedFields":
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            var sharedBlob = await FindBlobInFieldsAsync(cursor, 0).ConfigureAwait(false);
-                            if (!string.IsNullOrWhiteSpace(sharedBlob))
-                                return sharedBlob;
-                            handled = true;
-                            break;
-                        case "Languages":
-                            await cursor.AdvanceAsync().ConfigureAwait(false);
-                            var languageBlob = await FindBlobInLanguagesAsync(cursor, 0, language, version).ConfigureAwait(false);
-                            if (!string.IsNullOrWhiteSpace(languageBlob))
-                                return languageBlob;
-                            handled = true;
-                            break;
-                    }
-
-                    if (!handled)
-                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                    var field = parsedVersion.Fields.FirstOrDefault(IsPopulatedBlob);
+                    if (field != null)
+                        return field.Value;
                 }
             }
 
             return null;
+        }
+
+        private static FileStream OpenFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                throw new ArgumentException("A YAML file path is required.", nameof(filePath));
+
+            return new FileStream(
+                filePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 4096,
+                useAsync: true);
+        }
+
+        private static async Task<ParsedYamlItem> ParseItemAsync(
+            LineCursor cursor,
+            string filePath,
+            bool headerOnly,
+            bool includeBlobValues)
+        {
+            var item = new ParsedYamlItem { FilePath = filePath };
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                if (cursor.Indent != 0)
+                    throw cursor.Error("Top-level properties must not be indented.");
+
+                var pair = cursor.ReadKeyValue("top-level property");
+                switch (pair.Key)
+                {
+                    case "ID":
+                        RequireUnique(keys, pair.Key, cursor);
+                        item.Id = ParseRequiredGuid(pair.Value, pair.Key, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        break;
+                    case "Parent":
+                        RequireUnique(keys, pair.Key, cursor);
+                        item.ParentId = ParseRequiredGuid(pair.Value, pair.Key, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        break;
+                    case "Template":
+                        RequireUnique(keys, pair.Key, cursor);
+                        item.TemplateId = ParseRequiredGuid(pair.Value, pair.Key, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        break;
+                    case "Path":
+                        RequireUnique(keys, pair.Key, cursor);
+                        item.Path = RequireValue(pair.Value, pair.Key, cursor);
+                        item.Name = GetLeafName(item.Path, filePath);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        break;
+                    case "SharedFields":
+                        RequireUnique(keys, pair.Key, cursor);
+                        RequireCollectionMarker(pair.Value, pair.Key, cursor);
+                        ValidateHeader(item, keys, cursor);
+                        if (headerOnly)
+                            return FinalizeHeader(item, filePath);
+
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        item.SharedFields = await ParseFieldsAsync(cursor, 0, includeBlobValues).ConfigureAwait(false);
+                        break;
+                    case "Languages":
+                        RequireUnique(keys, pair.Key, cursor);
+                        RequireCollectionMarker(pair.Value, pair.Key, cursor);
+                        ValidateHeader(item, keys, cursor);
+                        if (headerOnly)
+                            return FinalizeHeader(item, filePath);
+
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        item.Languages = await ParseLanguagesAsync(cursor, 0, includeBlobValues).ConfigureAwait(false);
+                        break;
+                    default:
+                        await SkipUnknownPropertyAsync(cursor, 0, pair.Value).ConfigureAwait(false);
+                        break;
+                }
+            }
+
+            ValidateHeader(item, keys, cursor);
+            return FinalizeHeader(item, filePath);
+        }
+
+        private static async Task<List<ParsedYamlField>> ParseFieldsAsync(
+            LineCursor cursor,
+            int listIndent,
+            bool includeBlobValues)
+        {
+            var fields = new List<ParsedYamlField>();
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                if (cursor.Indent < listIndent)
+                    break;
+                if (cursor.Indent == listIndent && !cursor.IsListItem)
+                    break;
+                if (cursor.Indent != listIndent)
+                    throw cursor.Error($"Field list items must be indented exactly {listIndent} spaces.");
+
+                fields.Add(await ParseFieldAsync(cursor, listIndent, includeBlobValues).ConfigureAwait(false));
+            }
+
+            return fields;
+        }
+
+        private static async Task<ParsedYamlField> ParseFieldAsync(
+            LineCursor cursor,
+            int itemIndent,
+            bool includeBlobValues)
+        {
+            var field = new ParsedYamlField();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var first = cursor.ReadListItemKeyValue("field");
+            await ApplyFieldPropertyAsync(
+                field,
+                keys,
+                first,
+                cursor,
+                itemIndent,
+                includeBlobValues,
+                itemIndent + 2).ConfigureAwait(false);
+            if (!cursor.WasAdvancedByProperty)
+                await cursor.AdvanceAsync().ConfigureAwait(false);
+
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End || cursor.Indent <= itemIndent)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                var propertyIndent = itemIndent + 2;
+                if (cursor.Indent != propertyIndent || cursor.IsListItem)
+                    throw cursor.Error($"Field properties must be indented exactly {propertyIndent} spaces.");
+
+                var pair = cursor.ReadKeyValue("field property");
+                await ApplyFieldPropertyAsync(field, keys, pair, cursor, propertyIndent, includeBlobValues).ConfigureAwait(false);
+                if (!cursor.WasAdvancedByProperty)
+                    await cursor.AdvanceAsync().ConfigureAwait(false);
+            }
+
+            if (!keys.Contains("ID"))
+                throw cursor.ErrorAtPrevious("A field record is missing the required field definition ID ('ID' property).");
+            if (!keys.Contains("Hint") || string.IsNullOrWhiteSpace(field.Hint))
+                throw cursor.ErrorAtPrevious("A field record is missing the required 'Hint' property.");
+            if (!keys.Contains("Value"))
+                throw cursor.ErrorAtPrevious("A field record is missing the required 'Value' property.");
+
+            if (field.IsBlobField && !includeBlobValues)
+                field.Value = null;
+
+            return field;
+        }
+
+        private static async Task ApplyFieldPropertyAsync(
+            ParsedYamlField field,
+            HashSet<string> keys,
+            KeyValue pair,
+            LineCursor cursor,
+            int propertyIndent,
+            bool includeBlobValues,
+            int? unknownNestedBoundary = null)
+        {
+            cursor.WasAdvancedByProperty = false;
+            switch (pair.Key)
+            {
+                case "ID":
+                    RequireUnique(keys, pair.Key, cursor);
+                    field.Id = ParseRequiredGuid(pair.Value, "field ID", cursor);
+                    break;
+                case "Hint":
+                    RequireUnique(keys, pair.Key, cursor);
+                    field.Hint = RequireValue(pair.Value, pair.Key, cursor);
+                    field.IsBlobField = string.Equals(field.Hint, "Blob", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "Value":
+                    RequireUnique(keys, pair.Key, cursor);
+                    if (pair.Value == "|")
+                    {
+                        if (field.IsBlobField && !includeBlobValues)
+                            await SkipBlockScalarAsync(cursor, propertyIndent).ConfigureAwait(false);
+                        else
+                            field.Value = await ReadBlockScalarAsync(cursor, propertyIndent).ConfigureAwait(false);
+
+                        cursor.WasAdvancedByProperty = true;
+                    }
+                    else
+                    {
+                        if (IsUnsupportedBlockScalarIndicator(pair.Value))
+                            throw cursor.Error(
+                                $"Block scalar indicator '{pair.Value}' is not supported; Sitecore field values must use '|'.");
+                        field.Value = Unquote(pair.Value);
+                    }
+
+                    break;
+                default:
+                    await SkipUnknownPropertyAsync(
+                        cursor,
+                        propertyIndent,
+                        pair.Value,
+                        unknownNestedBoundary).ConfigureAwait(false);
+                    cursor.WasAdvancedByProperty = true;
+                    break;
+            }
+        }
+
+        private static async Task<List<ParsedYamlLanguage>> ParseLanguagesAsync(
+            LineCursor cursor,
+            int listIndent,
+            bool includeBlobValues)
+        {
+            var languages = new List<ParsedYamlLanguage>();
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                if (cursor.Indent < listIndent)
+                    break;
+                if (cursor.Indent == listIndent && !cursor.IsListItem)
+                    break;
+                if (cursor.Indent != listIndent)
+                    throw cursor.Error($"Language list items must be indented exactly {listIndent} spaces.");
+
+                languages.Add(await ParseLanguageAsync(cursor, listIndent, includeBlobValues).ConfigureAwait(false));
+            }
+
+            return languages;
+        }
+
+        private static async Task<ParsedYamlLanguage> ParseLanguageAsync(
+            LineCursor cursor,
+            int itemIndent,
+            bool includeBlobValues)
+        {
+            var language = new ParsedYamlLanguage();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var first = cursor.ReadListItemKeyValue("language");
+            if (first.Key == "Language")
+            {
+                ApplyLanguageScalar(language, keys, first, cursor);
+                await cursor.AdvanceAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await SkipUnknownPropertyAsync(
+                    cursor,
+                    itemIndent,
+                    first.Value,
+                    itemIndent + 2).ConfigureAwait(false);
+            }
+
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End || cursor.Indent <= itemIndent)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                var propertyIndent = itemIndent + 2;
+                if (cursor.Indent != propertyIndent || cursor.IsListItem)
+                    throw cursor.Error($"Language properties must be indented exactly {propertyIndent} spaces.");
+
+                var pair = cursor.ReadKeyValue("language property");
+                switch (pair.Key)
+                {
+                    case "Language":
+                        ApplyLanguageScalar(language, keys, pair, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        break;
+                    case "Fields":
+                        RequireUnique(keys, pair.Key, cursor);
+                        RequireCollectionMarker(pair.Value, pair.Key, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        language.Fields = await ParseFieldsAsync(cursor, propertyIndent, includeBlobValues).ConfigureAwait(false);
+                        break;
+                    case "Versions":
+                        RequireUnique(keys, pair.Key, cursor);
+                        RequireCollectionMarker(pair.Value, pair.Key, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        language.Versions = await ParseVersionsAsync(cursor, propertyIndent, includeBlobValues).ConfigureAwait(false);
+                        break;
+                    default:
+                        await SkipUnknownPropertyAsync(cursor, propertyIndent, pair.Value).ConfigureAwait(false);
+                        break;
+                }
+            }
+
+            if (!keys.Contains("Language") || string.IsNullOrWhiteSpace(language.Language))
+                throw cursor.ErrorAtPrevious("A language record is missing the required 'Language' property.");
+
+            return language;
+        }
+
+        private static void ApplyLanguageScalar(
+            ParsedYamlLanguage language,
+            HashSet<string> keys,
+            KeyValue pair,
+            LineCursor cursor)
+        {
+            if (pair.Key == "Language")
+            {
+                RequireUnique(keys, pair.Key, cursor);
+                language.Language = RequireValue(pair.Value, pair.Key, cursor);
+            }
+        }
+
+        private static async Task<List<ParsedYamlVersion>> ParseVersionsAsync(
+            LineCursor cursor,
+            int listIndent,
+            bool includeBlobValues)
+        {
+            var versions = new List<ParsedYamlVersion>();
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                if (cursor.Indent < listIndent)
+                    break;
+                if (cursor.Indent == listIndent && !cursor.IsListItem)
+                    break;
+                if (cursor.Indent != listIndent)
+                    throw cursor.Error($"Version list items must be indented exactly {listIndent} spaces.");
+
+                versions.Add(await ParseVersionAsync(cursor, listIndent, includeBlobValues).ConfigureAwait(false));
+            }
+
+            return versions;
+        }
+
+        private static async Task<ParsedYamlVersion> ParseVersionAsync(
+            LineCursor cursor,
+            int itemIndent,
+            bool includeBlobValues)
+        {
+            var version = new ParsedYamlVersion();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var first = cursor.ReadListItemKeyValue("version");
+            if (first.Key == "Version")
+            {
+                ApplyVersionScalar(version, keys, first, cursor);
+                await cursor.AdvanceAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await SkipUnknownPropertyAsync(
+                    cursor,
+                    itemIndent,
+                    first.Value,
+                    itemIndent + 2).ConfigureAwait(false);
+            }
+
+            while (!cursor.End)
+            {
+                await cursor.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
+                if (cursor.End || cursor.Indent <= itemIndent)
+                    break;
+
+                cursor.RequireNoLeadingTab();
+                var propertyIndent = itemIndent + 2;
+                if (cursor.Indent != propertyIndent || cursor.IsListItem)
+                    throw cursor.Error($"Version properties must be indented exactly {propertyIndent} spaces.");
+
+                var pair = cursor.ReadKeyValue("version property");
+                switch (pair.Key)
+                {
+                    case "Version":
+                        ApplyVersionScalar(version, keys, pair, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        break;
+                    case "Fields":
+                        RequireUnique(keys, pair.Key, cursor);
+                        RequireCollectionMarker(pair.Value, pair.Key, cursor);
+                        await cursor.AdvanceAsync().ConfigureAwait(false);
+                        version.Fields = await ParseFieldsAsync(cursor, propertyIndent, includeBlobValues).ConfigureAwait(false);
+                        break;
+                    default:
+                        await SkipUnknownPropertyAsync(cursor, propertyIndent, pair.Value).ConfigureAwait(false);
+                        break;
+                }
+            }
+
+            if (!keys.Contains("Version"))
+                throw cursor.ErrorAtPrevious("A version record is missing the required 'Version' property.");
+
+            return version;
+        }
+
+        private static void ApplyVersionScalar(
+            ParsedYamlVersion version,
+            HashSet<string> keys,
+            KeyValue pair,
+            LineCursor cursor)
+        {
+            if (pair.Key != "Version")
+                return;
+
+            RequireUnique(keys, pair.Key, cursor);
+            var raw = Unquote(pair.Value);
+            if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+                throw cursor.Error($"Property 'Version' must be a positive integer; found '{raw}'.");
+
+            version.Version = parsed;
+        }
+
+        private static async Task<string> ReadBlockScalarAsync(LineCursor cursor, int scalarIndent)
+        {
+            var blockLines = new List<string>();
+            await cursor.AdvanceAsync().ConfigureAwait(false);
+
+            while (!cursor.End)
+            {
+                if (string.IsNullOrWhiteSpace(cursor.Current))
+                {
+                    blockLines.Add(string.Empty);
+                    await cursor.AdvanceAsync().ConfigureAwait(false);
+                    continue;
+                }
+
+                if (cursor.Indent <= scalarIndent)
+                    break;
+
+                var contentIndent = Math.Min(cursor.Current.Length, scalarIndent + 2);
+                blockLines.Add(cursor.Current.Substring(contentIndent));
+                await cursor.AdvanceAsync().ConfigureAwait(false);
+            }
+
+            return string.Join(Environment.NewLine, blockLines).TrimEnd();
+        }
+
+        private static async Task SkipBlockScalarAsync(LineCursor cursor, int scalarIndent)
+        {
+            await cursor.AdvanceAsync().ConfigureAwait(false);
+            while (!cursor.End)
+            {
+                if (!string.IsNullOrWhiteSpace(cursor.Current) && cursor.Indent <= scalarIndent)
+                    break;
+
+                await cursor.AdvanceAsync().ConfigureAwait(false);
+            }
+        }
+
+        private static async Task SkipUnknownPropertyAsync(
+            LineCursor cursor,
+            int propertyIndent,
+            string value,
+            int? nestedBoundary = null)
+        {
+            if (value == "|")
+            {
+                await SkipBlockScalarAsync(cursor, propertyIndent).ConfigureAwait(false);
+                return;
+            }
+
+            await cursor.AdvanceAsync().ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(value))
+                return;
+
+            while (!cursor.End)
+            {
+                cursor.RequireNoLeadingTab();
+                if (!string.IsNullOrWhiteSpace(cursor.Current) &&
+                    cursor.Indent <= (nestedBoundary ?? propertyIndent))
+                    break;
+
+                await cursor.AdvanceAsync().ConfigureAwait(false);
+            }
+        }
+
+        private static void ValidateHeader(ParsedYamlItem item, HashSet<string> keys, LineCursor cursor)
+        {
+            if (!keys.Contains("ID"))
+                throw cursor.ErrorAtPrevious("The required top-level property 'ID' is missing.");
+            if (!keys.Contains("Parent"))
+                throw cursor.ErrorAtPrevious("The required top-level property 'Parent' is missing.");
+            if (!keys.Contains("Template"))
+                throw cursor.ErrorAtPrevious("The required top-level property 'Template' is missing.");
+            if (!keys.Contains("Path") || string.IsNullOrWhiteSpace(item.Path))
+                throw cursor.ErrorAtPrevious("The required top-level property 'Path' is missing.");
         }
 
         private static ParsedYamlItem FinalizeHeader(ParsedYamlItem item, string filePath)
@@ -182,544 +578,51 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return item;
         }
 
-        private static async Task<List<ParsedYamlField>> ParseFieldsAsync(LineCursor reader, int listIndent, bool includeBlobValues)
+        private static void RequireUnique(HashSet<string> keys, string key, LineCursor cursor)
         {
-            var fields = new List<ParsedYamlField>();
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var line = reader.Current;
-                if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
-                    break;
-
-                fields.Add(await ParseFieldItemAsync(reader, listIndent, includeBlobValues).ConfigureAwait(false));
-            }
-
-            return fields;
+            if (!keys.Add(key))
+                throw cursor.Error($"Property '{key}' appears more than once in the same record.");
         }
 
-        private static async Task<ParsedYamlField> ParseFieldItemAsync(LineCursor reader, int itemIndent, bool includeBlobValues)
+        private static void RequireCollectionMarker(string value, string key, LineCursor cursor)
         {
-            var field = new ParsedYamlField();
-            var line = reader.Current.TrimStart();
-            var afterDash = line.Substring(2).TrimStart();
-            if (!string.IsNullOrWhiteSpace(afterDash))
-            {
-                var (key, value) = SplitKeyValue(afterDash);
-                await ApplyFieldValueAsync(field, key, value, reader, itemIndent, includeBlobValues).ConfigureAwait(false);
-            }
-
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var next = reader.Current;
-                if (next == null || Indent(next) <= itemIndent)
-                    break;
-
-                var (key, value) = SplitKeyValue(next);
-                var consumed = await ApplyFieldValueAsync(field, key, value, reader, Indent(next), includeBlobValues).ConfigureAwait(false);
-                if (!consumed)
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-
-            return field;
+            if (!string.IsNullOrWhiteSpace(value))
+                throw cursor.Error($"Collection property '{key}' must not have an inline value.");
         }
 
-        private static async Task<bool> ApplyFieldValueAsync(ParsedYamlField field, string key, string value, LineCursor reader, int currentIndent, bool includeBlobValues)
+        private static Guid ParseRequiredGuid(string value, string key, LineCursor cursor)
         {
-            switch (key)
-            {
-                case "ID":
-                    field.Id = ParseGuid(value);
-                    return false;
-                case "Hint":
-                    field.Hint = Unquote(value);
-                    field.IsBlobField = string.Equals(field.Hint, "Blob", StringComparison.OrdinalIgnoreCase);
-                    return false;
-                case "Value":
-                    if (field.IsBlobField && !includeBlobValues)
-                    {
-                        if (value == "|")
-                            await SkipBlockScalarAsync(reader, currentIndent).ConfigureAwait(false);
-                        else
-                            field.Value = null;
+            var raw = Unquote(value).Trim('{', '}');
+            if (!Guid.TryParse(raw, out var id))
+                throw cursor.Error($"Property '{key}' must contain a valid GUID; found '{raw}'.");
 
-                        return value == "|";
-                    }
-
-                    field.Value = value == "|" ? await ReadBlockScalarAsync(reader, currentIndent).ConfigureAwait(false) : Unquote(value);
-                    return value == "|";
-            }
-
-            return false;
+            return id;
         }
 
-        private static async Task<List<ParsedYamlLanguage>> ParseLanguagesAsync(LineCursor reader, int listIndent, bool includeBlobValues)
+        private static string RequireValue(string value, string key, LineCursor cursor)
         {
-            var languages = new List<ParsedYamlLanguage>();
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
+            var parsed = Unquote(value);
+            if (string.IsNullOrWhiteSpace(parsed))
+                throw cursor.Error($"Property '{key}' requires a value.");
 
-                var line = reader.Current;
-                if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
-                    break;
-
-                languages.Add(await ParseLanguageItemAsync(reader, listIndent, includeBlobValues).ConfigureAwait(false));
-            }
-
-            return languages;
+            return parsed;
         }
 
-        private static async Task<ParsedYamlLanguage> ParseLanguageItemAsync(LineCursor reader, int itemIndent, bool includeBlobValues)
+        private static bool IsPopulatedBlob(ParsedYamlField field)
         {
-            var language = new ParsedYamlLanguage();
-            var line = reader.Current.TrimStart();
-            var afterDash = line.Substring(2).TrimStart();
-            if (!string.IsNullOrWhiteSpace(afterDash))
-            {
-                var (key, value) = SplitKeyValue(afterDash);
-                if (key == "Language")
-                    language.Language = Unquote(value);
-            }
-
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var next = reader.Current;
-                if (next == null || Indent(next) <= itemIndent)
-                    break;
-
-                var (key, value) = SplitKeyValue(next);
-                if (key == "Language")
-                    language.Language = Unquote(value);
-                else if (key == "Fields")
-                {
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    language.Fields = await ParseFieldsAsync(reader, Indent(next), includeBlobValues).ConfigureAwait(false);
-                    continue;
-                }
-                else if (key == "Versions")
-                {
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    language.Versions = await ParseVersionsAsync(reader, Indent(next), includeBlobValues).ConfigureAwait(false);
-                    continue;
-                }
-
-                await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-
-            return language;
-        }
-
-        private static async Task<List<ParsedYamlVersion>> ParseVersionsAsync(LineCursor reader, int listIndent, bool includeBlobValues)
-        {
-            var versions = new List<ParsedYamlVersion>();
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var line = reader.Current;
-                if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
-                    break;
-
-                versions.Add(await ParseVersionItemAsync(reader, listIndent, includeBlobValues).ConfigureAwait(false));
-            }
-
-            return versions;
-        }
-
-        private static async Task<ParsedYamlVersion> ParseVersionItemAsync(LineCursor reader, int itemIndent, bool includeBlobValues)
-        {
-            var version = new ParsedYamlVersion();
-            var line = reader.Current.TrimStart();
-            var afterDash = line.Substring(2).TrimStart();
-            if (!string.IsNullOrWhiteSpace(afterDash))
-            {
-                var (key, value) = SplitKeyValue(afterDash);
-                if (key == "Version")
-                    version.Version = ParseInt(value);
-            }
-
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var next = reader.Current;
-                if (next == null || Indent(next) <= itemIndent)
-                    break;
-
-                var (key, value) = SplitKeyValue(next);
-                if (key == "Version")
-                    version.Version = ParseInt(value);
-                else if (key == "Fields")
-                {
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    version.Fields = await ParseFieldsAsync(reader, Indent(next), includeBlobValues).ConfigureAwait(false);
-                    continue;
-                }
-
-                await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-
-            return version;
-        }
-
-        private static async Task<string> ReadBlockScalarAsync(LineCursor reader, int scalarIndent)
-        {
-            var blockLines = new List<string>();
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                var line = reader.Current;
-                if (line == null)
-                    break;
-
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    blockLines.Add(string.Empty);
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    continue;
-                }
-
-                var indent = Indent(line);
-                if (indent <= scalarIndent)
-                    break;
-
-                blockLines.Add(line.Substring(Math.Min(line.Length, scalarIndent + 2)));
-                await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-
-            return string.Join(Environment.NewLine, blockLines).TrimEnd();
-        }
-
-        private static async Task<string> FindBlobInFieldsAsync(LineCursor reader, int listIndent)
-        {
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var line = reader.Current;
-                if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
-                    break;
-
-                var blob = await ParseBlobFieldItemAsync(reader, listIndent).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(blob))
-                    return blob;
-            }
-
-            return null;
-        }
-
-        private static async Task<string> ParseBlobFieldItemAsync(LineCursor reader, int itemIndent)
-        {
-            string hint = null;
-            string value = null;
-
-            var line = reader.Current.TrimStart();
-            var afterDash = line.Substring(2).TrimStart();
-            if (!string.IsNullOrWhiteSpace(afterDash))
-            {
-                var (key, parsedValue) = SplitKeyValue(afterDash);
-                if (key == "Hint")
-                {
-                    hint = Unquote(parsedValue);
-                }
-                else if (key == "Value")
-                {
-                    value = parsedValue == "|"
-                        ? await ReadBlockScalarAsync(reader, itemIndent).ConfigureAwait(false)
-                        : Unquote(parsedValue);
-                }
-
-                if (string.Equals(hint, "Blob", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value))
-                    return value;
-            }
-
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var next = reader.Current;
-                if (next == null || Indent(next) <= itemIndent)
-                    break;
-
-                var (key, parsedValue) = SplitKeyValue(next);
-                if (key == "Hint")
-                {
-                    hint = Unquote(parsedValue);
-                }
-                else if (key == "Value")
-                {
-                    value = parsedValue == "|"
-                        ? await ReadBlockScalarAsync(reader, Indent(next)).ConfigureAwait(false)
-                        : Unquote(parsedValue);
-                }
-
-                if (string.Equals(hint, "Blob", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value))
-                    return value;
-
-                if (string.Equals(key, "Value", StringComparison.OrdinalIgnoreCase) && parsedValue == "|")
-                    continue;
-
-                await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-
-            return string.Equals(hint, "Blob", StringComparison.OrdinalIgnoreCase) ? value : null;
-        }
-
-        private static async Task<string> FindBlobInLanguagesAsync(LineCursor reader, int listIndent, string language, string version)
-        {
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var line = reader.Current;
-                if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
-                    break;
-
-                var itemIndent = listIndent;
-                string currentLanguage = null;
-                var languageLine = reader.Current.TrimStart();
-                var afterDash = languageLine.Substring(2).TrimStart();
-                if (!string.IsNullOrWhiteSpace(afterDash))
-                {
-                    var (key, value) = SplitKeyValue(afterDash);
-                    if (key == "Language")
-                        currentLanguage = Unquote(value);
-                }
-
-                await reader.AdvanceAsync().ConfigureAwait(false);
-
-                while (!reader.End)
-                {
-                    await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                    if (reader.End)
-                        break;
-
-                    var next = reader.Current;
-                    if (next == null || Indent(next) <= itemIndent)
-                        break;
-
-                    var (key, value) = SplitKeyValue(next);
-                    if (key == "Language")
-                    {
-                        currentLanguage = Unquote(value);
-                        await reader.AdvanceAsync().ConfigureAwait(false);
-                        continue;
-                    }
-
-                    if (key == "Fields" && IsLanguageMatch(currentLanguage, language) && string.IsNullOrWhiteSpace(version))
-                    {
-                        await reader.AdvanceAsync().ConfigureAwait(false);
-                        var blob = await FindBlobInFieldsAsync(reader, Indent(next)).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(blob))
-                            return blob;
-                        continue;
-                    }
-
-                    if (key == "Versions" && IsLanguageMatch(currentLanguage, language) && !string.IsNullOrWhiteSpace(version))
-                    {
-                        await reader.AdvanceAsync().ConfigureAwait(false);
-                        var blob = await FindBlobInVersionsAsync(reader, Indent(next), version).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(blob))
-                            return blob;
-                        continue;
-                    }
-
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                }
-            }
-
-            return null;
-        }
-
-        private static async Task<string> FindBlobInVersionsAsync(LineCursor reader, int listIndent, string version)
-        {
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var line = reader.Current;
-                if (line == null || Indent(line) != listIndent || !line.TrimStart().StartsWith("- ", StringComparison.Ordinal))
-                    break;
-
-                var blob = await ParseBlobVersionItemAsync(reader, listIndent, version).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(blob))
-                    return blob;
-            }
-
-            return null;
-        }
-
-        private static async Task<string> ParseBlobVersionItemAsync(LineCursor reader, int itemIndent, string version)
-        {
-            string currentVersion = null;
-
-            var line = reader.Current.TrimStart();
-            var afterDash = line.Substring(2).TrimStart();
-            if (!string.IsNullOrWhiteSpace(afterDash))
-            {
-                var (key, value) = SplitKeyValue(afterDash);
-                if (key == "Version")
-                    currentVersion = Unquote(value);
-            }
-
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                await reader.SkipBlankAndDocumentMarkersAsync().ConfigureAwait(false);
-                if (reader.End)
-                    break;
-
-                var next = reader.Current;
-                if (next == null || Indent(next) <= itemIndent)
-                    break;
-
-                var (key, value) = SplitKeyValue(next);
-                if (key == "Version")
-                {
-                    currentVersion = Unquote(value);
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    continue;
-                }
-
-                if (key == "Fields" && IsVersionMatch(currentVersion, version))
-                {
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    return await FindBlobInFieldsAsync(reader, Indent(next)).ConfigureAwait(false);
-                }
-
-                await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-
-            return null;
+            return field != null && field.IsBlobField && !string.IsNullOrWhiteSpace(field.Value);
         }
 
         private static bool IsLanguageMatch(string candidate, string target)
         {
-            return string.IsNullOrWhiteSpace(target) || string.Equals(candidate, target, StringComparison.OrdinalIgnoreCase);
+            return string.IsNullOrWhiteSpace(target) ||
+                string.Equals(candidate, target, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool IsVersionMatch(string candidate, string target)
+        private static bool IsVersionMatch(int candidate, string target)
         {
-            return string.IsNullOrWhiteSpace(target) || string.Equals(candidate, target, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static async Task SkipBlockScalarAsync(LineCursor reader, int scalarIndent)
-        {
-            await reader.AdvanceAsync().ConfigureAwait(false);
-
-            while (!reader.End)
-            {
-                var line = reader.Current;
-                if (line == null)
-                    break;
-
-                if (string.IsNullOrWhiteSpace(line))
-                {
-                    await reader.AdvanceAsync().ConfigureAwait(false);
-                    continue;
-                }
-
-                var indent = Indent(line);
-                if (indent <= scalarIndent)
-                    break;
-
-                await reader.AdvanceAsync().ConfigureAwait(false);
-            }
-        }
-
-        private static int Indent(string line)
-        {
-            if (string.IsNullOrEmpty(line))
-                return 0;
-
-            var count = 0;
-            while (count < line.Length && char.IsWhiteSpace(line[count]))
-                count++;
-
-            return count;
-        }
-
-        private static (string key, string value) SplitKeyValue(string line)
-        {
-            if (string.IsNullOrWhiteSpace(line))
-                return (string.Empty, string.Empty);
-
-            var start = 0;
-            var end = line.Length - 1;
-
-            while (start <= end && char.IsWhiteSpace(line[start]))
-                start++;
-
-            while (end >= start && char.IsWhiteSpace(line[end]))
-                end--;
-
-            if (start > end)
-                return (string.Empty, string.Empty);
-
-            if (line[start] == '-' && start + 1 <= end && line[start + 1] == ' ')
-            {
-                start += 2;
-                while (start <= end && char.IsWhiteSpace(line[start]))
-                    start++;
-            }
-
-            var separator = line.IndexOf(':', start, end - start + 1);
-            if (separator < 0)
-                return (line.Substring(start, end - start + 1), string.Empty);
-
-            var keyEnd = separator - 1;
-            while (keyEnd >= start && char.IsWhiteSpace(line[keyEnd]))
-                keyEnd--;
-
-            var key = keyEnd >= start
-                ? line.Substring(start, keyEnd - start + 1)
-                : string.Empty;
-
-            var valueStart = separator + 1;
-            while (valueStart <= end && char.IsWhiteSpace(line[valueStart]))
-                valueStart++;
-
-            var value = valueStart <= end
-                ? line.Substring(valueStart, end - valueStart + 1)
-                : string.Empty;
-
-            return (key, value);
+            return string.IsNullOrWhiteSpace(target) ||
+                string.Equals(candidate.ToString(CultureInfo.InvariantCulture), target, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string Unquote(string value)
@@ -727,39 +630,20 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             if (string.IsNullOrWhiteSpace(value))
                 return string.Empty;
 
-            var start = 0;
-            var end = value.Length - 1;
-
-            while (start <= end && char.IsWhiteSpace(value[start]))
-                start++;
-
-            while (end >= start && char.IsWhiteSpace(value[end]))
-                end--;
-
-            if (start > end)
-                return string.Empty;
-
-            if ((value[start] == '"' && value[end] == '"') ||
-                (value[start] == '\'' && value[end] == '\''))
+            var trimmed = value.Trim();
+            if (trimmed.Length >= 2 &&
+                ((trimmed[0] == '"' && trimmed[trimmed.Length - 1] == '"') ||
+                 (trimmed[0] == '\'' && trimmed[trimmed.Length - 1] == '\'')))
             {
-                start++;
-                end--;
+                return trimmed.Substring(1, trimmed.Length - 2);
             }
 
-            return start <= end ? value.Substring(start, end - start + 1) : string.Empty;
+            return trimmed;
         }
 
-        private static Guid ParseGuid(string value)
+        private static bool IsUnsupportedBlockScalarIndicator(string value)
         {
-            if (Guid.TryParse(Unquote(value).Trim('{', '}'), out var id))
-                return id;
-
-            return Guid.Empty;
-        }
-
-        private static int ParseInt(string value)
-        {
-            return int.TryParse(Unquote(value), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 0;
+            return value == "|-" || value == "|+" || value == ">" || value == ">-" || value == ">+";
         }
 
         private static string GetLeafName(string path, string filePath)
@@ -774,41 +658,91 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
             return Path.GetFileNameWithoutExtension(filePath) ?? string.Empty;
         }
 
+        private readonly struct KeyValue
+        {
+            public KeyValue(string key, string value)
+            {
+                Key = key;
+                Value = value;
+            }
+
+            public string Key { get; }
+            public string Value { get; }
+        }
+
         private sealed class LineCursor
         {
             private readonly TextReader reader;
+            private readonly CancellationToken cancellationToken;
+            private readonly string filePath;
 
-            private LineCursor(TextReader reader)
+            private LineCursor(TextReader reader, string filePath, CancellationToken cancellationToken)
             {
                 this.reader = reader ?? throw new ArgumentNullException(nameof(reader));
+                this.filePath = filePath;
+                this.cancellationToken = cancellationToken;
             }
 
             public bool End => Current == null;
             public string Current { get; private set; }
+            public int LineNumber { get; private set; }
+            public int PreviousLineNumber { get; private set; }
+            public bool WasAdvancedByProperty { get; set; }
 
-            public static async Task<LineCursor> CreateAsync(TextReader reader)
+            public int Indent
             {
-                var cursor = new LineCursor(reader);
-                cursor.Current = await reader.ReadLineAsync().ConfigureAwait(false);
+                get
+                {
+                    if (string.IsNullOrEmpty(Current))
+                        return 0;
+
+                    var count = 0;
+                    while (count < Current.Length && Current[count] == ' ')
+                        count++;
+
+                    return count;
+                }
+            }
+
+            public bool IsListItem
+            {
+                get
+                {
+                    var start = Indent;
+                    return Current != null &&
+                        start + 1 < Current.Length &&
+                        Current[start] == '-' &&
+                        Current[start + 1] == ' ';
+                }
+            }
+
+            public static async Task<LineCursor> CreateAsync(
+                TextReader reader,
+                string filePath,
+                CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var cursor = new LineCursor(reader, filePath, cancellationToken);
+                await cursor.AdvanceAsync().ConfigureAwait(false);
                 return cursor;
             }
 
             public async Task AdvanceAsync()
             {
-                if (!End)
-                    Current = await reader.ReadLineAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                PreviousLineNumber = LineNumber;
+                Current = await reader.ReadLineAsync().ConfigureAwait(false);
+                LineNumber++;
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
             public async Task SkipBlankAndDocumentMarkersAsync()
             {
                 while (!End)
                 {
-                    var line = Current;
-                    if (line == null)
-                        break;
-
-                    var trimmed = line.Trim();
-                    if (string.IsNullOrWhiteSpace(trimmed) || trimmed == "---")
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var trimmed = Current.Trim();
+                    if (trimmed.Length == 0 || trimmed == "---" || trimmed == "...")
                     {
                         await AdvanceAsync().ConfigureAwait(false);
                         continue;
@@ -816,6 +750,49 @@ namespace Nevnet.Sitecore.Migration.Yaml.Source
 
                     break;
                 }
+            }
+
+            public KeyValue ReadKeyValue(string description)
+            {
+                return SplitKeyValue(Current, Indent, description);
+            }
+
+            public KeyValue ReadListItemKeyValue(string description)
+            {
+                if (!IsListItem)
+                    throw Error($"Expected a {description} list item beginning with '- '.");
+
+                return SplitKeyValue(Current, Indent + 2, description + " property");
+            }
+
+            public void RequireNoLeadingTab()
+            {
+                if (!string.IsNullOrEmpty(Current) && Current.TakeWhile(char.IsWhiteSpace).Any(character => character == '\t'))
+                    throw Error("Tabs are not allowed for YAML indentation.");
+            }
+
+            public FormatException Error(string message)
+            {
+                return new FormatException($"Invalid YAML in '{filePath}' at line {Math.Max(1, LineNumber)}: {message}");
+            }
+
+            public FormatException ErrorAtPrevious(string message)
+            {
+                var line = Math.Max(1, PreviousLineNumber == 0 ? LineNumber : PreviousLineNumber);
+                return new FormatException($"Invalid YAML in '{filePath}' at line {line}: {message}");
+            }
+
+            private KeyValue SplitKeyValue(string line, int start, string description)
+            {
+                var separator = line.IndexOf(':', start);
+                if (separator < 0)
+                    throw Error($"Expected {description} in 'Name: value' form.");
+
+                var key = line.Substring(start, separator - start).Trim();
+                if (key.Length == 0)
+                    throw Error($"The {description} name is empty.");
+
+                return new KeyValue(key, line.Substring(separator + 1).Trim());
             }
         }
     }

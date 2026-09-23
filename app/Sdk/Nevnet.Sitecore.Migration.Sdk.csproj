@@ -16,29 +16,26 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.6" />
     <PackageReference Include="System.Text.Json" Version="10.0.6" />
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="Extensions.cs" />
+    <Compile Include="Compatibility\IsExternalInit.cs" />
+    <Compile Include="ItemQueryJson.cs" />
+    <Compile Include="MigrationContracts.cs" />
+    <Compile Include="QueryContracts.cs" />
+    <Compile Include="RepositoryContracts.cs" />
     <Compile Include="Instructions\FieldContainer.cs" />
     <Compile Include="Instructions\FieldContainerProjectionBuilder.cs" />
     <Compile Include="Instructions\ItemInstruction.cs" />
     <Compile Include="Instructions\FieldContainerBlobExtensions.cs" />
+    <Compile Include="Instructions\FieldProjectionContracts.cs" />
     <Compile Include="Instructions\IInstruction.cs" />
-    <Compile Include="Instructions\IPathContext.cs" />
-    <Compile Include="Instructions\InstructionBuilderContracts.cs" />
+    <Compile Include="Instructions\V3InstructionExtensions.cs" />
     <Compile Include="Plugins\MigrationEntryAttribute.cs" />
-    <Compile Include="Source\IIndexableItemRepository.cs" />
-    <Compile Include="Source\IItem.cs" />
     <Compile Include="Source\IItemFields.cs" />
-    <Compile Include="Source\IItemRepository.cs" />
-    <Compile Include="Source\IRepositoryProvider.cs" />
     <Compile Include="Source\ItemFieldSnapshot.cs" />
-    <Compile Include="Source\ResolvedItem.cs" />
-    <Compile Include="Source\ScopeKind.cs" />
-    <Compile Include="Source\ItemData.cs" />
-    <Compile Include="Source\ItemExtensions.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
 </Project>

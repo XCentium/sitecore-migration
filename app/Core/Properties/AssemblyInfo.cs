@@ -5,11 +5,11 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("Nevnet.Sitecore.Migration")]
+[assembly: AssemblyTitle("Nevnet.Sitecore.Migration.Runtime")]
 [assembly: AssemblyDescription("")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("Nevnet Interactive")]
-[assembly: AssemblyProduct("Nevnet.Sitecore.Migration")]
+[assembly: AssemblyProduct("Nevnet.Sitecore.Migration.Runtime")]
 [assembly: AssemblyCopyright("Copyright © 2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
@@ -22,7 +22,7 @@ using System.Runtime.InteropServices;
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("3875acc6-6c85-48ba-b4de-8c35dbaee458")]
 
-[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Tests")]
+[assembly: InternalsVisibleTo("Nevnet.Sitecore.Migration.Runtime.Tests")]
 
 // Version information for an assembly consists of the following four values:
 //
@@ -31,5 +31,5 @@ using System.Runtime.InteropServices;
 //      Build Number
 //      Revision
 //
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyFileVersion("3.0.0.0")]

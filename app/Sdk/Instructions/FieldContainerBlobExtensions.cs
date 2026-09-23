@@ -1,165 +1,77 @@
 using System;
-using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using Nevnet.Sitecore.Migration.Sdk.Source;
 
 namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 {
     public static class FieldContainerBlobExtensions
     {
-        public static async Task<FieldContainer> ResolveBlobSentinelsAsync(this FieldContainer container, IPathContext context, CancellationToken cancellationToken = default)
+        public static async Task<FieldContainer> ResolveBlobSentinelsAsync(
+            this FieldContainer container,
+            IItemContext context,
+            CancellationToken cancellationToken = default)
         {
+            if (context == null)
+                throw new ArgumentNullException(nameof(context));
+
             var clone = container?.Clone() ?? new FieldContainer();
-            if (context?.SourceItem == null)
+            if (clone.TryGetShared("Blob", out var shared) && string.Equals(shared, FieldContainer.BlobSentinel, StringComparison.Ordinal))
+            {
+                clone.SetShared("Blob", await ResolveAsync(context, null, null, cancellationToken).ConfigureAwait(false));
+            }
+
+            if (clone.Versioned == null)
                 return clone;
 
-            if (!ContainsBlobSentinel(clone))
-                return clone;
+            foreach (var language in clone.Versioned)
+            foreach (var version in language.Value)
+            {
+                if (version.Value == null || !version.Value.TryGetValue("Blob", out var value) ||
+                    !string.Equals(value, FieldContainer.BlobSentinel, StringComparison.Ordinal))
+                    continue;
 
-            await ResolveSharedBlobAsync(clone, context, cancellationToken).ConfigureAwait(false);
-            await ResolveVersionedBlobsAsync(clone, context, cancellationToken).ConfigureAwait(false);
+                var sourceLanguage = version.Value.TryGetValue("__SrcLang", out var mappedLanguage) && !string.IsNullOrWhiteSpace(mappedLanguage)
+                    ? mappedLanguage
+                    : language.Key;
+                var sourceVersionText = version.Value.TryGetValue("__SrcVer", out var mappedVersion) && !string.IsNullOrWhiteSpace(mappedVersion)
+                    ? mappedVersion
+                    : version.Key;
+                var sourceVersion = int.TryParse(sourceVersionText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                    ? parsed
+                    : (int?)null;
+                version.Value["Blob"] = await ResolveAsync(context, sourceLanguage, sourceVersion, cancellationToken).ConfigureAwait(false);
+            }
 
             return clone;
         }
 
-        private static bool ContainsBlobSentinel(FieldContainer container)
+        private static async Task<string> ResolveAsync(
+            IItemContext context,
+            string language,
+            int? version,
+            CancellationToken cancellationToken)
         {
-            if (container == null)
-                return false;
+            var blob = await context.GetBlobValueAsync(language, version, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(blob))
+                throw new InvalidOperationException($"Blob data was requested for '{context.Item.Path}' but no value was found.");
 
-            if (container.TryGetShared("Blob", out var sharedBlob) && string.Equals(sharedBlob, FieldContainer.BlobSentinel, StringComparison.Ordinal))
-                return true;
-
-            if (container.Versioned == null)
-                return false;
-
-            foreach (var language in container.Versioned)
-            {
-                foreach (var version in language.Value)
-                {
-                    if (version.Value != null &&
-                        version.Value.TryGetValue("Blob", out var blobValue) &&
-                        string.Equals(blobValue, FieldContainer.BlobSentinel, StringComparison.Ordinal))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        private static async Task ResolveSharedBlobAsync(FieldContainer container, IPathContext context, CancellationToken cancellationToken)
-        {
-            if (!container.TryGetShared("Blob", out var blobValue) ||
-                !string.Equals(blobValue, FieldContainer.BlobSentinel, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            var resolved = await ResolveBlobValueAsync(context, null, null, "shared", cancellationToken).ConfigureAwait(false);
-            container.SetShared("Blob", resolved);
-        }
-
-        private static async Task ResolveVersionedBlobsAsync(FieldContainer container, IPathContext context, CancellationToken cancellationToken)
-        {
-            if (container.Versioned == null)
-                return;
-
-            foreach (var language in container.Versioned.Keys.ToList())
-            {
-                var versions = container.Versioned[language];
-                if (versions == null)
-                    continue;
-
-                foreach (var version in versions.Keys.ToList())
-                {
-                    if (!versions.TryGetValue(version, out var fields) || fields == null)
-                        continue;
-
-                    if (!fields.TryGetValue("Blob", out var blobValue) ||
-                        !string.Equals(blobValue, FieldContainer.BlobSentinel, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    var sourceLanguage = fields.TryGetValue("__SrcLang", out var srcLang) && !string.IsNullOrWhiteSpace(srcLang)
-                        ? srcLang
-                        : language;
-                    var sourceVersion = fields.TryGetValue("__SrcVer", out var srcVer) && !string.IsNullOrWhiteSpace(srcVer)
-                        ? srcVer
-                        : version;
-
-                    var resolved = await ResolveBlobValueAsync(context, sourceLanguage, sourceVersion, $"{sourceLanguage}/{sourceVersion}", cancellationToken).ConfigureAwait(false);
-                    fields["Blob"] = resolved;
-                }
-            }
-        }
-
-        private static async Task<string> ResolveBlobValueAsync(IPathContext context, string language, string version, string scope, CancellationToken cancellationToken)
-        {
-            if (context?.SourceItem == null)
-                return null;
-
-            var blobValue = await context.SourceItem.Repository.GetBlobValueAsync(context.SourceItem.Id, context, language, version, cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(blobValue))
-                throw new InvalidOperationException($"Blob data was requested for '{context.SourceItem.Path}' ({scope}) but no blob field value was found.");
-
-            var blobUrl = BuildBlobUrl(context, blobValue);
-            if (string.IsNullOrWhiteSpace(blobUrl))
-                throw new InvalidOperationException($"Blob data was requested for '{context.SourceItem.Path}' ({scope}) but could not be converted to a blob URL.");
-
-            return blobUrl;
-        }
-
-        private static string BuildBlobUrl(IPathContext context, string blobValue)
-        {
-            if (context?.SourceItem == null || string.IsNullOrWhiteSpace(blobValue))
-                return null;
-
-            var bytes = DecodeBlob(blobValue);
-            if (bytes == null || bytes.Length == 0)
-                return null;
-
-            var md5Hex = ToHex(MD5.Create().ComputeHash(bytes));
-            var rel = BuildMediaRelativeUrl(context.SourceItem);
-            if (string.IsNullOrWhiteSpace(rel))
-                return null;
-
-            return $"{rel}?md5={md5Hex}";
-        }
-
-        private static byte[] DecodeBlob(string blobValue)
-        {
-            if (string.IsNullOrWhiteSpace(blobValue))
-                return null;
-
-            var normalized = new string(blobValue.Where(ch => !char.IsWhiteSpace(ch)).ToArray());
+            var normalized = new string(blob.Where(character => !char.IsWhiteSpace(character)).ToArray());
+            byte[] bytes;
             try
             {
-                return Convert.FromBase64String(normalized);
+                bytes = Convert.FromBase64String(normalized);
             }
-            catch
+            catch (FormatException exception)
             {
-                return null;
+                throw new InvalidOperationException($"Blob data for '{context.Item.Path}' is not valid base64.", exception);
             }
-        }
 
-        private static string BuildMediaRelativeUrl(IItem item)
-        {
-            var itemId = item?.Id.ToString("N").ToUpperInvariant();
-            if (string.IsNullOrWhiteSpace(itemId))
-                return null;
-
-            return $"/-/media/{itemId}.ashx";
-        }
-
-        private static string ToHex(byte[] bytes)
-        {
-            return string.Concat(bytes.Select(b => b.ToString("x2")));
+            using var md5 = MD5.Create();
+            var hash = string.Concat(md5.ComputeHash(bytes).Select(value => value.ToString("x2", CultureInfo.InvariantCulture)));
+            return $"/-/media/{context.Item.Id.ToString("N").ToUpperInvariant()}.ashx?md5={hash}";
         }
     }
 }

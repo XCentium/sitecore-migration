@@ -1,9 +1,0 @@
----
-ID: "11111111-1111-1111-1111-111111111111"
-Parent: "7ba6137d-34ad-499a-80bc-e0c1607ae46b"
-Template: "455a3e98-a627-4b40-8035-e683a0331ac7"
-Path: /sitecore/templates/Project/Test/TreeListEx Field
-SharedFields:
-- ID: "ab162cc0-dc80-4abf-8871-998ee5d7ba32"
-  Hint: Type
-  Value: TreeListEx

@@ -24,6 +24,11 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         [JsonPropertyName("Versioned")]
         public Dictionary<string, Dictionary<string, Dictionary<string, string>>> Versioned { get; set; }
 
+        [JsonIgnore]
+        public bool IsEmpty => (Shared == null || Shared.Count == 0)
+            && (Unversioned == null || Unversioned.All(language => language.Value == null || language.Value.Count == 0))
+            && (Versioned == null || Versioned.All(language => language.Value == null || language.Value.All(version => version.Value == null || version.Value.Count == 0)));
+
         public IFieldContainerSelector Project()
         {
             return new FieldContainerBuilder(this);
@@ -31,6 +36,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer Clone()
         {
+            ValidateStructure();
             return new FieldContainer
             {
                 Shared = Shared is null
@@ -57,6 +63,7 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         // ---- add/set helpers (allocate lazily) ----
         public FieldContainer SetShared(string field, string value)
         {
+            RequireAddress(field, nameof(field));
             if (value == null)
                 return this;
 
@@ -66,7 +73,12 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer SetUnversioned(string lang, string field, string value)
         {
-            Unversioned ??= new();
+            RequireAddress(lang, nameof(lang));
+            RequireAddress(field, nameof(field));
+            if (value == null)
+                return this;
+
+            Unversioned ??= new(StringComparer.OrdinalIgnoreCase);
             var map = Unversioned.TryGetValue(lang, out var m)
                 ? m : (Unversioned[lang] = new(StringComparer.OrdinalIgnoreCase));
             map[field] = value;
@@ -75,6 +87,9 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer SetUnversioned(string field, string value)
         {
+            RequireAddress(field, nameof(field));
+            if (value == null)
+                return this;
             if (Unversioned == null)
                 return this;
 
@@ -86,11 +101,19 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer SetVersioned(string lang, int version, string field, string value)
         {
+            if (version <= 0)
+                throw new ArgumentOutOfRangeException(nameof(version), "A positive version is required.");
             return SetVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field, value);
         }
 
         public FieldContainer SetVersioned(string lang, string version, string field, string value)
         {
+            RequireAddress(lang, nameof(lang));
+            RequireAddress(version, nameof(version));
+            RequireAddress(field, nameof(field));
+            if (value == null)
+                return this;
+
             Versioned ??= new(StringComparer.OrdinalIgnoreCase);
             var versions = Versioned.TryGetValue(lang, out var vv)
                 ? vv : (Versioned[lang] = new(StringComparer.OrdinalIgnoreCase));
@@ -102,6 +125,9 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer SetVersioned(string field, string value)
         {
+            RequireAddress(field, nameof(field));
+            if (value == null)
+                return this;
             if (Versioned == null)
                 return this;
 
@@ -121,7 +147,8 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer EnsureLanguage(string lang)
         {
-            Unversioned ??= new();
+            RequireAddress(lang, nameof(lang));
+            Unversioned ??= new(StringComparer.OrdinalIgnoreCase);
             var map = Unversioned.TryGetValue(lang, out var m)
                 ? m : (Unversioned[lang] = new(StringComparer.OrdinalIgnoreCase));
             return this;
@@ -129,11 +156,15 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
 
         public FieldContainer EnsureVersion(string lang, int version)
         {
+            if (version <= 0)
+                throw new ArgumentOutOfRangeException(nameof(version), "A positive version is required.");
             return EnsureVersion(lang, version.ToString(CultureInfo.InvariantCulture));
         }
 
         public FieldContainer EnsureVersion(string lang, string version)
         {
+            RequireAddress(lang, nameof(lang));
+            RequireAddress(version, nameof(version));
             Versioned ??= new(StringComparer.OrdinalIgnoreCase);
             var versions = Versioned.TryGetValue(lang, out var vv)
                 ? vv : (Versioned[lang] = new(StringComparer.OrdinalIgnoreCase));
@@ -151,6 +182,61 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
         {
             return SetVersioned(lang, FirstVersionKey, field, value);
         }
+
+        public FieldContainer SetLatestVersion(string lang, string field, string value)
+        {
+            return SetVersioned(lang, LatestVersionKey, field, value);
+        }
+
+        public FieldContainer SetPublishedVersion(string lang, string field, string value)
+        {
+            return SetVersioned(lang, PublishedVersionKey, field, value);
+        }
+
+        public FieldContainer ResetShared(string field) => SetShared(field, ResetValue);
+        public FieldContainer ResetUnversioned(string lang, string field) => SetUnversioned(lang, field, ResetValue);
+        public FieldContainer ResetVersioned(string lang, int version, string field) => SetVersioned(lang, version, field, ResetValue);
+        public FieldContainer ResetVersioned(string lang, string version, string field) => SetVersioned(lang, version, field, ResetValue);
+        public FieldContainer ResetFirstVersion(string lang, string field) => SetFirstVersion(lang, field, ResetValue);
+        public FieldContainer ResetLatestVersion(string lang, string field) => SetLatestVersion(lang, field, ResetValue);
+        public FieldContainer ResetPublishedVersion(string lang, string field) => SetPublishedVersion(lang, field, ResetValue);
+
+        public FieldContainer RemoveShared(string field)
+        {
+            RequireAddress(field, nameof(field));
+            Shared?.Remove(field);
+            return Prune();
+        }
+
+        public FieldContainer RemoveUnversioned(string lang, string field)
+        {
+            RequireAddress(lang, nameof(lang));
+            RequireAddress(field, nameof(field));
+            if (Unversioned != null && Unversioned.TryGetValue(lang, out var fields))
+                fields?.Remove(field);
+            return Prune();
+        }
+
+        public FieldContainer RemoveVersioned(string lang, int version, string field)
+        {
+            if (version <= 0)
+                throw new ArgumentOutOfRangeException(nameof(version), "A positive version is required.");
+            return RemoveVersioned(lang, version.ToString(CultureInfo.InvariantCulture), field);
+        }
+
+        public FieldContainer RemoveVersioned(string lang, string version, string field)
+        {
+            RequireAddress(lang, nameof(lang));
+            RequireAddress(version, nameof(version));
+            RequireAddress(field, nameof(field));
+            if (Versioned != null && Versioned.TryGetValue(lang, out var versions) && versions != null && versions.TryGetValue(version, out var fields))
+                fields?.Remove(field);
+            return Prune();
+        }
+
+        public FieldContainer RemoveFirstVersion(string lang, string field) => RemoveVersioned(lang, FirstVersionKey, field);
+        public FieldContainer RemoveLatestVersion(string lang, string field) => RemoveVersioned(lang, LatestVersionKey, field);
+        public FieldContainer RemovePublishedVersion(string lang, string field) => RemoveVersioned(lang, PublishedVersionKey, field);
 
         public FieldContainer ResetRenderings()
         {
@@ -215,6 +301,24 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return TryGetVersioned(lang, version, field, out var value) ? value : defaultValue;
         }
 
+        public string GetLatestVersion(string lang, string field, string defaultValue = null)
+        {
+            RequireAddress(lang, nameof(lang));
+            RequireAddress(field, nameof(field));
+            if (Versioned == null || !Versioned.TryGetValue(lang, out var versions) || versions == null)
+                return defaultValue;
+
+            var latest = versions
+                .Select(pair => new { Pair = pair, Number = ParseNumericVersion(pair.Key) })
+                .Where(candidate => candidate.Number.HasValue)
+                .OrderByDescending(candidate => candidate.Number.Value)
+                .FirstOrDefault();
+
+            return latest != null && latest.Pair.Value != null && latest.Pair.Value.TryGetValue(field, out var value)
+                ? value
+                : defaultValue;
+        }
+
         public string GetValue(string fieldName, string language = null, int? version = null, string defaultValue = null)
         {
             if (string.IsNullOrWhiteSpace(fieldName))
@@ -223,32 +327,18 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             if (TryGetShared(fieldName, out var sharedValue))
                 return sharedValue;
 
-            if (!string.IsNullOrWhiteSpace(language) && version.HasValue && TryGetVersioned(language, version.Value, fieldName, out var versionedValue))
-                return versionedValue;
+            if (string.IsNullOrWhiteSpace(language))
+                return defaultValue;
 
-            if (!string.IsNullOrWhiteSpace(language) && TryGetUnversioned(language, fieldName, out var unversionedValue))
+            if (version.HasValue)
+                return TryGetVersioned(language, version.Value, fieldName, out var versionedValue)
+                    ? versionedValue
+                    : defaultValue;
+
+            if (TryGetUnversioned(language, fieldName, out var unversionedValue))
                 return unversionedValue;
 
-            if (Unversioned != null)
-            {
-                foreach (var lang in Unversioned.Values)
-                    if (lang.TryGetValue(fieldName, out var value))
-                        return value;
-            }
-
-            if (Versioned != null)
-            {
-                foreach (var lang in Versioned)
-                {
-                    var latestVersion = lang.Value.Keys
-                        .OrderByDescending(ParseVersionKey)
-                        .FirstOrDefault();
-                    if (lang.Value.TryGetValue(latestVersion, out var map) && map.TryGetValue(fieldName, out var value))
-                        return value;
-                }
-            }
-
-            return defaultValue;
+            return GetLatestVersion(language, fieldName, defaultValue);
         }
 
         // ---- prune empty nodes so they serialize as null/omitted ----
@@ -415,6 +505,27 @@ namespace Nevnet.Sitecore.Migration.Sdk.Instructions
             return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : int.MinValue;
+        }
+
+        private void ValidateStructure()
+        {
+            if (Unversioned != null && Unversioned.Any(pair => pair.Value == null))
+                throw new InvalidOperationException("Unversioned field maps cannot be null.");
+            if (Versioned != null && Versioned.Any(language => language.Value == null || language.Value.Any(version => version.Value == null)))
+                throw new InvalidOperationException("Versioned field maps cannot be null.");
+        }
+
+        private static int? ParseNumericVersion(string version)
+        {
+            return int.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0
+                ? parsed
+                : (int?)null;
+        }
+
+        private static void RequireAddress(string value, string parameterName)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                throw new ArgumentException("A non-blank field address is required.", parameterName);
         }
     }
 }
